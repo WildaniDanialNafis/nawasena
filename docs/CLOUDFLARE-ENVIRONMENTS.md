@@ -13,6 +13,21 @@ Both environments expose the same application binding name, `DB`, but point to d
 
 ## Required setup
 
+### Dependency versions checked for this migration
+
+| Package | Version selected | Reason |
+|---|---:|---|
+| `@opennextjs/cloudflare` | `1.21.2` | Current published adapter; supports Next.js 16. |
+| `wrangler` | `4.177.0` | Current published CLI; above the adapter's documented Wrangler minimum. |
+
+Install these from the repository root so npm generates a consistent lockfile:
+
+```bash
+npm install @opennextjs/cloudflare@1.21.2 && npm install --save-dev wrangler@4.177.0
+```
+
+Commit the resulting `package.json` and `package-lock.json` together; never edit the lockfile by hand.
+
 1. Install the OpenNext adapter and Wrangler using npm in the repository. Commit the resulting `package-lock.json`; never edit it by hand.
 2. Create two D1 databases in the intended Cloudflare account:
    - `nawasena-production-db`
