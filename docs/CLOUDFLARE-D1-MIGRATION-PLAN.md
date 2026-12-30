@@ -1,6 +1,6 @@
 # Cloudflare D1 Migration & CI/CD Plan
 
-Status: planning baseline; application runtime has not yet been migrated.
+Status: Phase 0 source inventory completed; application runtime has not yet been migrated.
 Target branch: `infra/cloudflare-d1-migration`
 
 ## 1. Goals and non-goals
@@ -51,12 +51,12 @@ Use a separate D1 database binding per environment. Do not point staging and pro
 ### Phase 0 — Baseline and inventory
 - Record current main SHA and branch SHA.
 - Run and record the existing `npm run quality:all` result before changing application behaviour.
-- Inventory MySQL usage in `app/**`, `lib/**`, `scripts/**`, and `research/v4/**`.
-- Classify each occurrence as hosted app, local development/admin tooling, or research-only.
+- [x] Inventory MySQL usage in hosted `app/**`, `lib/**`, and operational `scripts/**`; classify research V4 as a separate legacy runtime. See [MySQL query inventory](./MYSQL-QUERY-INVENTORY.md).
+- [x] Classify runtime, local provisioning/seed/reset tooling, and research-only usage in the query inventory.
 - Map all MySQL tables, indexes, foreign keys, enum-like values, date/time fields, and auto-increment IDs.
 - Capture API contracts and current unit/functional test expectations.
 
-Exit criteria: complete dependency/query/table inventory and a reviewed compatibility matrix.
+Exit criteria: source dependency/query/table inventory is documented. Remaining before Phase 0 can be fully closed: run and record the baseline `npm run quality:all`, capture API contracts/test expectations, and finish the SQL compatibility matrix alongside implementation.
 
 ### Phase 1 — D1 schema and local development
 - Create versioned SQL migrations under `db/d1/migrations/`.
