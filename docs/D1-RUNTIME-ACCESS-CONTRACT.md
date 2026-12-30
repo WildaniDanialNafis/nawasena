@@ -1,7 +1,8 @@
 # D1 Runtime Access Contract
 
-**Status:** database query contract added; OpenNext runtime binding is not yet wired into the application.  
+**Status:** D1 query helpers and Cloudflare environment configuration scaffold added. OpenNext runtime binding is not yet wired into the application.  
 **Implementation:** `lib/d1.ts`  
+**Configuration:** `wrangler.jsonc`, `open-next.config.ts`  
 **Target adapter:** `@opennextjs/cloudflare` + Cloudflare Workers D1 binding.
 
 ## 1. Runtime decision
@@ -63,18 +64,22 @@ A batch is an atomicity primitive, not automatically a correct booking-concurren
 
 ## 4. Next integration steps
 
-1. Add `@opennextjs/cloudflare` and Wrangler using the package manager; commit the generated lockfile, never hand-edit it.
-2. Add OpenNext development initialization to `next.config.ts` and add Wrangler/OpenNext configuration for the D1 binding.
-3. Generate Worker binding types using `wrangler types --env-interface CloudflareEnv` and reconcile generated types with the minimal application contract.
-4. Add a small `lib/d1-context.ts` adapter that calls `getCloudflareContext()` and delegates to `requireD1`.
-5. Convert `/api/health` first as the vertical-slice integration test; build and run it under both OpenNext preview and local D1.
-6. Convert shared authentication and audit only after health proves request-scoped binding access.
-7. Add D1 integration tests for prepared queries, batch rollback, foreign keys, unique indexes, and booking/payment invariants.
+1. Install `@opennextjs/cloudflare` and Wrangler using npm and commit the generated lockfile. Do not hand-edit the lockfile.
+2. Add `initOpenNextCloudflareForDev()` to `next.config.ts` after the adapter dependency is installed.
+3. Configure real staging and production D1 database IDs in `wrangler.jsonc`; the committed values are intentional placeholders.
+4. Generate Worker binding types with `wrangler types --env-interface CloudflareEnv`.
+5. Add a request-scoped `lib/d1-context.ts` adapter using `getCloudflareContext()`.
+6. Convert `/api/health` first as the vertical-slice integration test; build and run it under OpenNext preview with local D1.
+7. Convert shared authentication and audit only after health proves request-scoped binding access.
+8. Add D1 integration tests for prepared queries, batch rollback, foreign keys, unique indexes, and booking/payment invariants.
 
 ## 5. Current limitations
 
 - `lib/d1.ts` is a query contract and helper layer; it is not yet connected to the Worker request context.
 - The current application routes still import `mysql2/promise` and use the MySQL pool.
-- No Wrangler config, D1 binding, OpenNext package installation, or generated Worker type file has been committed yet.
+- The Wrangler/OpenNext configuration files are scaffolds. The D1 IDs must be replaced after the two Cloudflare databases are created.
+- The OpenNext and Wrangler packages have not yet been installed, and `package.json` / `package-lock.json` remain unchanged.
+- `next.config.ts` does not yet import the OpenNext dev initializer.
+- No generated Worker type file has been committed yet.
 - No Cloudflare build, Worker preview, or D1 integration test has been run.
 - Do not remove `mysql2` yet: local operational scripts and the isolated MySQL research V4 suite still depend on it. Runtime imports will be removed route-by-route after each D1 vertical slice passes.
