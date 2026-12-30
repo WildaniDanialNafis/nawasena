@@ -1,0 +1,85 @@
+{
+  "dataset_id": "nawasena-synthetic-v4-seed-20261019-2026-10-19",
+  "synthetic": true,
+  "generator_version": "4.0.0",
+  "seed": 20261019,
+  "base_date": "2026-10-19",
+  "horizon_days": 120,
+  "horizon_end": "2027-02-16",
+  "experiment_base_date": "2026-12-03",
+  "experiment_reserved_slot": {
+    "room_id": 1,
+    "check_in": "2026-12-03",
+    "check_out": "2026-12-05"
+  },
+  "profile": {
+    "room_count": 80,
+    "guest_count": 500,
+    "baseline_booking_count": 2111,
+    "confirmed_booking_count": 1938,
+    "cancelled_booking_count": 173,
+    "unavailable_room_count": 2,
+    "confirmed_occupancy_percent": 61.84,
+    "confirmed_overlap_pairs": 0,
+    "mean_length_of_stay": 2.99,
+    "booking_channel_distribution": {
+      "corporate": {
+        "count": 92,
+        "percent": 4.36
+      },
+      "direct_web": {
+        "count": 910,
+        "percent": 43.11
+      },
+      "mobile": {
+        "count": 567,
+        "percent": 26.86
+      },
+      "ota": {
+        "count": 494,
+        "percent": 23.4
+      },
+      "walk_in": {
+        "count": 48,
+        "percent": 2.27
+      }
+    },
+    "guest_segment_distribution": {
+      "business": {
+        "count": 121,
+        "percent": 24.2
+      },
+      "family": {
+        "count": 82,
+        "percent": 16.4
+      },
+      "leisure": {
+        "count": 255,
+        "percent": 51
+      },
+      "long_stay": {
+        "count": 42,
+        "percent": 8.4
+      }
+    },
+    "booking_status_distribution": {
+      "cancelled": {
+        "count": 173,
+        "percent": 8.2
+      },
+      "confirmed": {
+        "count": 1938,
+        "percent": 91.8
+      }
+    }
+  },
+  "generated_at_utc": "2026-10-19T06:29:14.722Z",
+  "output_files": {
+    "room-types.csv": "00699ad8a97ccf5c66a574e9b266e68d4a8a17b62b8327d88f4c9c7567eb8146",
+    "rooms.csv": "ea611062e4d42ab68d0d0813f536142d070fe5e0fc9ae53f434c5e71b21fccbc",
+    "guests.csv": "5c8ed83c00cdaa55d607594dabc813f0fb49a8268df68ecdabe117f9ed4356b4",
+    "baseline-bookings.csv": "b29569871633fc84f184ed00b77016c5ce145d87b0efd2196fbef3ac87141ab0",
+    "dataset.json": "1f1ddc0d038b10b2b4b9ed716f65b879d2ee5cd6faeef3397b4ca4b1bfe9f49b"
+  },
+  "methodological_note": "Seluruh entitas adalah data sintetis deterministik, bukan data pelanggan hotel nyata atau hasil pengukuran eksperimen. Hasil runtime harus direkam secara terpisah oleh runner."
+}
