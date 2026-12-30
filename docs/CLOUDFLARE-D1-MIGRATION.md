@@ -1,6 +1,6 @@
 # Cloudflare D1 migration — implementation plan
 
-Status: **Phase 1 schema baseline reviewed; application is not yet D1-backed.**
+Status: **Phase 1 schema baseline reviewed and Phase 2 source query inventory documented; application is not yet D1-backed.**
 
 Phase 1 review: see [D1 schema review](./D1-SCHEMA-REVIEW.md). The initial migration was syntax-smoke-tested with SQLite in memory; this is not a Cloudflare D1 integration test.
 
@@ -46,6 +46,9 @@ The V4 thesis experiment suite currently uses MySQL-specific scripts and deliber
 - Keep existing MySQL app runtime untouched.
 
 ### Phase 2 — database access layer
+
+The source-backed runtime dependency and MySQL query inventory is documented in [MYSQL-QUERY-INVENTORY.md](./MYSQL-QUERY-INVENTORY.md). It covers the hosted API routes, shared authentication/audit/payment helpers, and operational scripts, and identifies booking concurrency, payment idempotency, RBAC invariants, and MySQL-specific SQL that must be preserved. This is an inventory only; no runtime query has yet been converted.
+
 - Replace `mysql2/promise` usage in application runtime with a typed D1 repository/query layer.
 - Convert all application SQL: `DATE_FORMAT`, `UTC_TIMESTAMP`, `UTC_DATE`, boolean aggregates, `INSERT IGNORE`, `ON DUPLICATE KEY`, `FOR UPDATE`, generated columns, and MySQL error-code handling.
 - Keep local development strategy explicit (local D1 via Wrangler, not a SQLite file hidden in Worker memory).
