@@ -61,3 +61,7 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .idea/
+
+# Cloudflare OpenNext generated artifacts
+/.open-next/
+/.wrangler/

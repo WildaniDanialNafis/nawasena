@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
 
-export const dynamic = "force-dynamic";
-export const revalidate = 0;
 
 /** Readiness probe: reports whether the app can reach its configured D1 database. */
 export async function GET() {
