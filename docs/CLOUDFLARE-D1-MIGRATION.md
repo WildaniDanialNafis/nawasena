@@ -1,6 +1,8 @@
 # Cloudflare D1 migration — implementation plan
 
-Status: **Phase 0/1 foundation only — application is not yet D1-backed.**
+Status: **Phase 1 schema baseline reviewed; application is not yet D1-backed.**
+
+Phase 1 review: see [D1 schema review](./D1-SCHEMA-REVIEW.md). The initial migration was syntax-smoke-tested with SQLite in memory; this is not a Cloudflare D1 integration test.
 
 This migration is intentionally staged. The current `main` branch still uses MySQL via `mysql2/promise`; do not deploy this branch as a working Cloudflare application until the runtime port and test gates are complete.
 
