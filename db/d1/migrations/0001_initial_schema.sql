@@ -1,7 +1,6 @@
 -- Nawasena Stay — Cloudflare D1 / SQLite schema baseline.
 -- This schema is additive and is NOT wired to the application runtime yet.
 -- Apply only to a newly created D1 database during the migration rollout.
-PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version TEXT PRIMARY KEY NOT NULL,

@@ -3,7 +3,9 @@
   "name": "nawasena-production",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-12-30",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "upload_source_maps": true,
   "assets": {
     "directory": ".open-next/assets",
@@ -16,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "nawasena-production-db",
-      "database_id": "REPLACE_WITH_PRODUCTION_D1_DATABASE_ID",
+      "database_id": "685afb4d-cfee-4932-8a3d-19f3913d1f83",
       "migrations_dir": "db/d1/migrations"
     }
   ],
@@ -27,7 +29,7 @@
         {
           "binding": "DB",
           "database_name": "nawasena-staging-db",
-          "database_id": "REPLACE_WITH_STAGING_D1_DATABASE_ID",
+          "database_id": "d90c1777-629d-45c3-bbad-fa540a74b3cf",
           "migrations_dir": "db/d1/migrations"
         }
       ]
