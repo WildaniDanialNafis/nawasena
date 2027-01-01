@@ -1,5 +1,5 @@
 import {NextResponse} from "next/server";
-import {d1All,d1Batch,d1First,d1Statement} from "@/lib/d1";
+import {d1All,d1Batch,d1Statement} from "@/lib/d1";
 import {getRequestD1} from "@/lib/d1-context";
 import {adminHasPermission,getCurrentAdmin} from "@/lib/admin-auth";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
