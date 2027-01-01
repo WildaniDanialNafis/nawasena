@@ -26,6 +26,6 @@ test("feedback conditional upsert prevents changes after an admin response", asy
   const source = await read("app/api/feedback/route.ts");
   assert.match(source, /ON CONFLICT\(booking_id\) DO UPDATE/);
   assert.match(source, /guest_feedback\.status NOT IN \('responded','closed'\)/);
-  assert.match(source, /status: 409/);
-  assert.match(source, /status: 404/);
+  assert.match(source, /return json\([\s\S]*?, 409\);/);
+  assert.match(source, /return json\([\s\S]*?, 404\);/);
 });

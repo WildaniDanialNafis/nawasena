@@ -15,9 +15,9 @@ function isSameOriginRequest(request: Request): boolean {
   const configured = process.env.NGROK_PUBLIC_URL?.trim();
   if (configured) {
     try {
-      const url = new URL(configured);
-      if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return false;
-      allowed.add(url.origin);
+      const publicUrl = new URL(configured);
+      if (publicUrl.protocol !== "https:" || publicUrl.username || publicUrl.password || publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash) return false;
+      allowed.add(publicUrl.origin);
     } catch { return false; }
   }
   if (process.env.NODE_ENV !== "production") {
