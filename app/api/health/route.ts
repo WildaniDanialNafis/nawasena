@@ -6,7 +6,7 @@ import { getRequestD1 } from "@/lib/d1-context";
 /** Readiness probe: reports whether the app can reach its configured D1 database. */
 export async function GET() {
   try {
-    const db = getRequestD1();
+    const db = await getRequestD1();
     const result = await d1First<{ ready: number }>(db, "SELECT 1 AS ready");
 
     if (result?.ready !== 1) {

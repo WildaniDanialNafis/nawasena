@@ -7,12 +7,42 @@ import DataTable, { type DataTableColumn, type DataTableFilter } from "./data-ta
 import { AdminDashboardSkeleton } from "../components/ui-skeleton";
 
 type Overview = {
+  success: true;
   admin: { name: string; email: string; roles: string[]; permissions: string[] };
   rooms: { total: number; available: number };
   bookings: { total: number; confirmed: number; cancelled: number; check_in_today: number; check_out_today: number };
   users: { total: number };
   recent: Array<{ id: number; guest_name: string; room_name: string; room_type: string; check_in: string; check_out: string; status: string; created_at: string }>;
 };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function isOverview(value: unknown): value is Overview {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.admin)
+    || !isRecord(value.rooms) || !isRecord(value.bookings) || !isRecord(value.users)
+    || !Array.isArray(value.recent)) return false;
+
+  const admin = value.admin;
+  const rooms = value.rooms;
+  const bookings = value.bookings;
+  const users = value.users;
+  const numericFields = [
+    rooms.total, rooms.available, bookings.total, bookings.confirmed,
+    bookings.cancelled, bookings.check_in_today, bookings.check_out_today, users.total,
+  ];
+  if (typeof admin.name !== "string" || typeof admin.email !== "string"
+    || !Array.isArray(admin.roles) || !admin.roles.every((item) => typeof item === "string")
+    || !Array.isArray(admin.permissions) || !admin.permissions.every((item) => typeof item === "string")
+    || !numericFields.every((item) => typeof item === "number" && Number.isFinite(item))) return false;
+
+  return value.recent.every((item) => isRecord(item)
+    && typeof item.id === "number"
+    && ["guest_name", "room_name", "room_type", "check_in", "check_out", "status", "created_at"]
+      .every((key) => typeof item[key] === "string"));
+}
+
 const count = (value: number) => new Intl.NumberFormat("id-ID").format(value);
 const date = (value: string) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${value}T00:00:00Z`));
 
@@ -36,10 +66,13 @@ export default function AdminDashboardPage() {
     const controller = new AbortController();
     void fetch("/api/admin/overview", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result: unknown = await response.json();
         if (response.status === 401) { window.location.replace("/login?next=%2Fadmin"); return; }
-        if (!response.ok || !result.success) throw new Error(result.message || "Ringkasan belum dapat dimuat.");
-        setData(result as Overview);
+        if (!response.ok || !isOverview(result)) {
+          const message = isRecord(result) && typeof result.message === "string" ? result.message : "Ringkasan belum dapat dimuat.";
+          throw new Error(message);
+        }
+        setData(result);
       })
       .catch((cause: unknown) => { if (!(cause instanceof Error && cause.name === "AbortError")) setError(cause instanceof Error ? cause.message : "Ringkasan belum dapat dimuat."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
