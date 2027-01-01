@@ -699,3 +699,17 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Roadmap delta: chargeback webhook boundary moves from source-inspected to integration-tested only after exact-SHA CI passes; chargeback ledger remains blocked on provider-confirmed event contract and approved internal case-storage/retention policy.
 - Next: inspect exact-SHA CI steps/logs; repair evidence-backed failures without relaxing criteria.
 - Production safety: test-only harness and integration-test changes; no production D1, migration, live Midtrans request, Wrangler command, deployment, PR, merge, release, or main-branch operation.
+
+
+### NB-GO-037 — End-to-end transient provider retry response
+- Date: 2027-01-01
+- Baseline: `devtrack/go-by-code`; parent SHA: `53c61ec67ae28813452afe88c2b9a2d943417006e809347275754d97cbea6076`.
+- Objective: verify the production notification route maps a transient Midtrans Get Status HTTP 429 response to HTTP 503 and leaves all financial/reservation records unchanged.
+- Acceptance criteria fixed before implementation: (1) run actual notification `POST` handler and production status-fetch/error-classification path; (2) signed notification and deterministic mocked HTTP 429 response; (3) response is HTTP 503 with the retry response contract; (4) payment status/provider status/refund amount/check timestamp, refund events, booking status, and room-night claims remain unchanged; (5) ephemeral Miniflare D1 only; (6) exact-SHA GitHub Actions validates final head; (7) no live provider, production database, Wrangler preview/deploy, PR, merge, release, or main operation.
+- Implementation: add one production-route integration test using the route bundle introduced in NB-GO-036; no runtime code or schema changes.
+- Before: retry classification was covered by unit tests and the route's transient-error branch was inspected, but the production route's HTTP 503 behavior was not exercised end-to-end.
+- Validation plan: full CI quality gate including lint, typecheck, unit tests, D1 integration tests, static/research checks, Next.js build, and OpenNext build.
+- Validation: pending exact-SHA Actions; no local execution.
+- After: pending.
+- Roadmap: transient Midtrans rate-limit response moves from source/unit-level coverage to production-route integration coverage only after CI passes.
+- Safety: no production D1, live Midtrans request, migration, Wrangler command, deployment, PR, merge, release, or main operation.
