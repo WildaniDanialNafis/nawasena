@@ -10,8 +10,6 @@ const root = resolve(import.meta.dirname, "../..");
 
 async function loadRoute() {
   const tempDir = await mkdtemp(join(tmpdir(), "nawasena-verify-route-"));
-  let connectionRequests = 0;
-  let releases = 0;
   const queries = [];
   const bundle = await build({
     entryPoints: [resolve(root, "app/api/verify/route.ts")],
