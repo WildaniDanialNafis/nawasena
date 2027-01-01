@@ -1,6 +1,6 @@
 # D1 Runtime Access Contract
 
-Status: Core hosted application paths use request-scoped D1. Runtime migration is **not complete**: `app/api/admin/research/route.ts` and `app/api/verify/route.ts` still import the MySQL pool. See [Runtime Completion Audit](./RUNTIME-COMPLETION-AUDIT.md).
+Status: Core hosted application paths use request-scoped D1. The MySQL-backed `/api/verify` handler is now guarded by explicit local Research V4 opt-in plus a loopback-only request host; it defers loading the MySQL adapter until after both checks. This is source-level isolation, not proof from a deployed Worker artifact. See [Runtime Completion Audit](./RUNTIME-COMPLETION-AUDIT.md).
 
 ## Request-scoped binding
 
@@ -27,12 +27,13 @@ This source-code design is not a substitute for deployed D1 race testing; that b
 - Health/readiness checks the request-scoped D1 binding.
 - Booking, availability, payment/refund reconciliation, feedback, and admin business routes have D1 implementations and isolated CI coverage.
 - `app/api/admin/research/route.ts` now reads overlap, counts, rooms, and reservation samples through request-scoped D1; its existing `research.view` authorization is preserved and covered by an ephemeral-D1 route integration test.
-- `app/api/verify/route.ts` still uses MySQL for the local V4 research verification flow. It must be isolated from hosted Worker execution while preserving the local research harness.
+- `app/api/verify/route.ts` retains MySQL only behind `NAWASENA_RESEARCH_MODE=true`, `NAWASENA_ALLOW_REMOTE_RESEARCH` not equal to `true`, and a `localhost`/`127.0.0.1`/`[::1]` request hostname. The local V4 runner already starts Next on `127.0.0.1` and sets the explicit mode flag; the MySQL adapter is dynamically loaded only after the guard passes.
+- The new route integration test exercises the actual handler and verifies hosted/non-opted-in/remote-enabled requests return 404 before a connection is requested, while explicit loopback mode preserves the response contract.
 
 ## Remaining migration work
 
 - [x] Convert the admin research dashboard read path to request-scoped D1 and test response parity.
-- Enforce a local-only boundary for the MySQL-backed research verification endpoint, or move it into a research-only local server.
+- [x] Enforce a fail-closed local-only boundary for the MySQL-backed research verification endpoint and cover both hosted denial and local response parity in an actual-route integration test.
 - Keep `research/v4/**` and its dedicated MySQL research database isolated; do not alter its experiment protocol as part of hosted runtime migration.
 - Replace or clearly classify local MySQL provisioning scripts so they cannot be mistaken for hosted deployment tooling.
 - Remove MySQL imports from all hosted Worker routes and shared runtime modules before considering removal of `mysql2`.
