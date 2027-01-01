@@ -251,6 +251,7 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   }
 
   const providerStatus = await response.json() as MidtransStatusResponse;
+  const db = await getRequestD1();
   return reconcileMidtransPayment(db, orderId, local, providerStatus, config.merchantId);
 }
 

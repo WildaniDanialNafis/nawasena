@@ -491,3 +491,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: actual production reconciliation function is directly exercised by the isolated D1 integration test; CI execution evidence remains pending.
 - Roadmap delta: production reconciliation integration coverage moves from NOT IMPLEMENTED to IMPLEMENTED / CI VALIDATION PENDING.
 - Next: inspect exact-SHA Actions, diagnose failures from job logs, and repair without relaxing acceptance criteria.
+
+
+### NB-GO-025 — Repair reconciliation D1 binding regression from exact-SHA CI
+- Date: 2027-01-01
+- Candidate parent SHA: 4ab4e79d0c84c9a6437f1f9806afa8526acba1f51984805e3c5339494c10e733
+- Failure evidence: GitHub Actions run 53119784804, job 164492248074, step "Run full source quality gate"; ESLint passed (0 errors, 4 existing warnings), Next.js conventions passed (54 source files), then TypeScript failed at `app/payment/_lib.ts(254,35)` with TS2304: Cannot find name 'db'.
+- Root cause: extraction moved D1 persistence into `reconciliation.ts`, but the production adapter no longer acquired its request-scoped D1 binding before delegating.
+- Repair: restore `const db = await getRequestD1()` immediately before calling the extracted production reconciliation function. No acceptance criterion or test assertion was changed.
+- Validation after repair: pending exact-SHA GitHub Actions.
+- Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
+- Next: inspect exact-SHA CI, including the new Miniflare integration scenarios, and repair only evidence-backed failures.
