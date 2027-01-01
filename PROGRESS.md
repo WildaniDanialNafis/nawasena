@@ -748,3 +748,12 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Change: scoped the console-error restoration reference to the transient-webhook logging test that captures it; removed an accidental unused binding from the adjacent chargeback test. This is test-harness hygiene only and does not alter runtime behavior or acceptance criteria.
 - Validation: exact final-SHA GitHub Actions remains required; no local test command was executed.
 - Safety: no production resource, provider, deployment, or main-branch operation.
+
+
+### NB-GO-038 — CI contract assertion repair addendum
+- Date: 2027-01-01
+- Failure evidence: GitHub Actions Run 53133572984, job 164535323631, exact SHA 37511f0cf60bb15f2d10b90769d3689a27ce2569bfd8567289624da573fe1594. The source quality gate stopped in unit tests: 143/144 passed; `notification route returns 503 only for retryable provider failures` still expected the old `catch (error)` source shape after transport details were removed and the handler changed to a parameterless catch.
+- Root cause: stale source-contract assertion, not a runtime behavior failure. The new behavior intentionally avoids propagating transport exception messages.
+- Repair: updated the assertion to match the parameterless catch and retained the check that a retryable `MidtransStatusApiError(503,...)` is created.
+- Acceptance criteria unchanged. Full exact-SHA CI must pass before NB-GO-038 is complete.
+- Safety: no live provider, production D1, migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
