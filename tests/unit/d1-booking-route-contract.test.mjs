@@ -24,12 +24,13 @@ test("S2 booking writes are guarded by atomic room-night claims", async () => {
   const helper = await read("lib/d1-booking.ts");
   assert.match(source, /createConfirmedBooking\(db/);
   assert.match(helper, /d1Batch\(db, buildConfirmedBookingStatements/);
-  assert.match(helper, /PRIMARY KEY|booking_night_claims/);
+  assert.match(helper, /booking_night_claims/);
+  assert.match(helper, /PRIMARY KEY \(room_id, stay_date\)/);
 });
 
 test("booking endpoint keeps half-open conflict semantics and input validation", async () => {
   const source = await read("app/api/booking/route.ts");
-  assert.match(source, /b\.check_in < \? AND b\.check_out > \?/);
+  assert.match(source, /check_in < \? AND check_out > \?/);
   assert.match(source, /parseBookingInput/);
   assert.match(source, /INVALID_INPUT/);
 });
