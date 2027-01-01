@@ -13,7 +13,7 @@
 |---|---|---|
 | CI checkout | actions/checkout@v4 fails fetching SHA-256 commit | Updated to v7.0.1; execution NOT RUN |
 | Progress tracking | Root PROGRESS.md absent | Baseline, evidence, backlog and blockers documented |
-| D1 migration | Runtime still uses mysql2 | Module migration plan documented; source unchanged |
+| D1 migration | Payment helper/routes and invoice still use MySQL | Payment helper/routes and invoice moved to request-scoped D1; runtime validation pending |
 | Validation | D1 runtime validation not evidenced | Acceptance test matrix documented; no tests claimed passed |
 
 This commit does not claim application source migration.
@@ -34,7 +34,7 @@ This commit does not claim application source migration.
 |---|---|---|
 | CI checkout and quality gate green | NOT RUN | Previous main run 52776030495 failed at checkout; candidate run pending |
 | Hosted runtime free of MySQL | FAILED | lib/db.ts still imports mysql2/promise |
-| Auth, booking, Midtrans, audit, feedback and invoice migrated | NOT RUN | No source migration in this commit |
+| Midtrans payment and invoice D1 source migration | INSPECTED | Source contract added; exact-commit CI and D1 runtime evidence pending |
 | Empty local D1 migration | NOT RUN | No local terminal execution |
 | D1 integration tests | NOT RUN | No local terminal execution |
 | Booking concurrency test | NOT RUN | No implementation or execution evidence |
@@ -57,7 +57,7 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 1. Replace hosted MySQL runtime with request-scoped D1 access.
 2. Migrate auth, session and RBAC.
 3. Migrate booking and availability with race protection.
-4. Migrate Midtrans payment and invoice.
+4. Validate the Midtrans D1 payment and invoice source migration; continue remaining modules.
 5. Migrate audit log and feedback.
 6. Add local D1 integration and concurrency tests.
 7. Validate OpenNext Cloudflare build.
@@ -110,3 +110,33 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: migration remains incomplete; candidate has no CI execution evidence.
 - Roadmap delta: source migration and all runtime validation remain outstanding.
 - Next step: perform source migration in an explicitly authorized engineering workflow, then obtain exact-SHA CI and local test evidence.
+
+
+### NB-GO-003 — Midtrans payment and invoice D1 source migration
+- Date: 2027-01-01
+- Candidate branch: devtrack/go-by-code
+- Parent SHA: 95e26f50f0084035432591bf5f558abcac566e42e4bab64071628a6660dfe248
+- Objective: migrate the hosted Midtrans payment ledger helpers, payment API, and invoice reader from MySQL to request-scoped Cloudflare D1.
+- Scope:
+  - app/payment/_lib.ts
+  - app/payment/route.ts
+  - app/api/invoices/[bookingId]/route.ts
+  - tests/unit/payment-d1-runtime-contract.test.mjs
+- Implementation:
+  - Replaced MySQL row types and getPool() calls with d1First(), d1All(), d1Run(), and getRequestD1().
+  - Replaced lock-based Midtrans reconciliation with a guarded atomic D1 UPDATE preserving paid/refund/terminal transition rules and provider metadata.
+  - Migrated simulation, booking checks, pending-payment recovery, inserts, Snap metadata updates, and invoice projection to SQLite-compatible SQL.
+  - Preserved one-pending-payment-per-booking uniqueness and added D1 unique-conflict recovery for local simulation.
+  - Normalized ISO/SQLite timestamp parsing and updated updated_at on payment mutations.
+  - Notification route remains unchanged because it delegates ledger operations through the shared helper.
+- Validation:
+  - Source inspection: INSPECTED; legacy MySQL imports, methods, and SQL removed from the three migrated runtime files.
+  - New unit contract tests: NOT RUN before candidate CI.
+  - Exact-commit GitHub Actions: NOT RUN at commit creation.
+  - D1 local/runtime integration: NOT RUN; no local database or Worker execution performed.
+- Safety:
+  - No database migration was applied.
+  - No Wrangler preview, remote D1 operation, deployment, release, merge, PR, or main-branch change performed.
+- After: payment and invoice source paths are D1-backed; full code GO remains pending exact-SHA CI and runtime evidence.
+- Roadmap delta: Midtrans payment/invoice source migration moved from NOT IMPLEMENTED to IMPLEMENTED / VALIDATION PENDING.
+- Next step: inspect exact candidate CI and repair any failed checks; then arrange local D1 integration evidence separately.

@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import type { RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1First, d1Run } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 
 export type PaymentState =
   | "pending"
@@ -11,7 +11,7 @@ export type PaymentState =
   | "refunded"
   | "partially_refunded";
 
-export type PaymentRecord = RowDataPacket & {
+export type PaymentRecord = {
   id: number;
   booking_id: number;
   order_id: string;
@@ -198,34 +198,25 @@ export function mapProviderStatus(status: MidtransStatusResponse): PaymentState 
 }
 
 export async function findPaymentByOrderId(orderId: string): Promise<PaymentRecord | null> {
-  const [rows] = await getPool().execute<PaymentRecord[]>(
+  const db = await getRequestD1();
+  return d1First<PaymentRecord>(
+    db,
     `SELECT id, booking_id, order_id, amount, status, provider_status, requested_payment_method, payment_type,
             transaction_id, snap_token, redirect_url, expires_at, created_at
      FROM payment_transactions WHERE order_id = ? LIMIT 1`,
     [orderId],
   );
-  return rows[0] ?? null;
 }
 
 export async function findLatestPaymentByBookingId(bookingId: number): Promise<PaymentRecord | null> {
-  const [rows] = await getPool().execute<PaymentRecord[]>(
+  const db = await getRequestD1();
+  return d1First<PaymentRecord>(
+    db,
     `SELECT id, booking_id, order_id, amount, status, provider_status, requested_payment_method, payment_type,
             transaction_id, snap_token, redirect_url, expires_at, created_at
      FROM payment_transactions WHERE booking_id = ? ORDER BY id DESC LIMIT 1`,
     [bookingId],
   );
-  return rows[0] ?? null;
-}
-
-function isAllowedStatusAdvance(current: PaymentState, next: PaymentState): boolean {
-  if (current === next) return true;
-  if (current === "paid") return next === "refunded" || next === "partially_refunded";
-  if (current === "refunded") return false;
-  // A partial refund may later complete, but can never revert to a paid state.
-  if (current === "partially_refunded") return next === "refunded";
-  // A confirmed settlement must not be overwritten by a delayed pending callback.
-  if (next === "pending" && ["cancelled", "expired", "failed"].includes(current)) return false;
-  return true;
 }
 
 export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentRecord> {
@@ -265,69 +256,58 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   }
 
   const nextStatus = mapProviderStatus(providerStatus);
-  // Provider status requests can overlap (manual refresh + webhook). Lock and re-read
-  // the row before applying a status to prevent an older pending response overwriting paid.
-  const connection = await getPool().getConnection();
-  try {
-    await connection.beginTransaction();
-    const [currentRows] = await connection.execute<(RowDataPacket & {
-      status: PaymentState;
-      amount: number | string;
-      expires_at: string | null;
-      provider_status: string | null;
-      transaction_id: string | null;
-      payment_type: string | null;
-    })[]>(
-      `SELECT status, amount, expires_at, provider_status, transaction_id, payment_type
-       FROM payment_transactions WHERE order_id = ? FOR UPDATE`,
-      [orderId],
-    );
-    const current = currentRows[0];
-    if (!current) throw new Error("Transaksi pembayaran tidak ditemukan saat sinkronisasi.");
-    if (Math.abs(providerAmount - Number(current.amount)) > 0.001) {
-      throw new Error("Nominal transaksi berubah selama sinkronisasi provider.");
-    }
+  // D1 has no interactive row locks. Guard each transition in the UPDATE itself
+  // so concurrent or stale provider reads cannot overwrite a stronger stored state.
+  const db = await getRequestD1();
+  const allowedTransition = `(status = ? OR
+    (status <> 'refunded'
+      AND (status <> 'paid' OR ? IN ('refunded', 'partially_refunded'))
+      AND (status <> 'partially_refunded' OR ? = 'refunded')
+      AND (? <> 'pending' OR status NOT IN ('cancelled', 'expired', 'failed'))))`;
+  const checkedAt = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+  const transitionBindings = () => [nextStatus, nextStatus, nextStatus, nextStatus];
 
-    // The provider is authoritative. A local deadline does not prove the remote
-    // transaction expired: only a Midtrans `expire` response can advance it to expired.
-    const effectiveStatus = nextStatus;
-    const canAdvance = isAllowedStatusAdvance(current.status, effectiveStatus);
-    const finalStatus = canAdvance ? effectiveStatus : current.status;
-    // If a stale provider read is disallowed by the transition rules, keep its metadata
-    // as well as the stronger persisted state (e.g. never label a paid row as pending).
-    const providerStateIsCurrent = canAdvance || effectiveStatus === current.status;
-    await connection.execute(
-      `UPDATE payment_transactions
-       SET status = ?, provider_status = ?, transaction_id = ?, payment_type = ?,
-           paid_at = CASE WHEN ? = 'paid' THEN COALESCE(paid_at, UTC_TIMESTAMP()) ELSE paid_at END,
-           last_checked_at = UTC_TIMESTAMP()
-       WHERE order_id = ?`,
-      [
-        finalStatus,
-        providerStateIsCurrent ? (providerStatus.transaction_status ?? current.provider_status) : current.provider_status,
-        providerStateIsCurrent ? (providerStatus.transaction_id ?? current.transaction_id) : current.transaction_id,
-        providerStateIsCurrent ? (providerStatus.payment_type ?? current.payment_type) : current.payment_type,
-        finalStatus,
-        orderId,
-      ],
-    );
-    await connection.commit();
-  } catch (error) {
-    try { await connection.rollback(); } catch { /* Preserve the original provider/database error. */ }
-    throw error;
-  } finally {
-    connection.release();
-  }
+  await d1Run(
+    db,
+    `UPDATE payment_transactions
+     SET status = CASE WHEN ${allowedTransition} THEN ? ELSE status END,
+         provider_status = CASE WHEN ${allowedTransition} THEN COALESCE(?, provider_status) ELSE provider_status END,
+         transaction_id = CASE WHEN ${allowedTransition} THEN COALESCE(?, transaction_id) ELSE transaction_id END,
+         payment_type = CASE WHEN ${allowedTransition} THEN COALESCE(?, payment_type) ELSE payment_type END,
+         paid_at = CASE
+           WHEN status = 'paid' OR (${allowedTransition} AND ? = 'paid')
+           THEN COALESCE(paid_at, ${checkedAt})
+           ELSE paid_at
+         END,
+         last_checked_at = ${checkedAt},
+         updated_at = ${checkedAt}
+     WHERE order_id = ? AND ABS(amount - ?) <= 0.001`,
+    [
+      ...transitionBindings(), nextStatus,
+      ...transitionBindings(), providerStatus.transaction_status ?? null,
+      ...transitionBindings(), providerStatus.transaction_id ?? null,
+      ...transitionBindings(), providerStatus.payment_type ?? null,
+      ...transitionBindings(), nextStatus,
+      orderId, providerAmount,
+    ],
+  );
 
   const refreshed = await findPaymentByOrderId(orderId);
   if (!refreshed) throw new Error("Catatan transaksi hilang setelah sinkronisasi.");
+  if (Math.abs(providerAmount - Number(refreshed.amount)) > 0.001) {
+    throw new Error("Nominal transaksi berubah selama sinkronisasi provider.");
+  }
   return refreshed;
 }
 
 export function isPaymentTableMissing(error: unknown): boolean {
-  if (!error || typeof error !== "object") return false;
-  const code = (error as { code?: string }).code;
-  return code === "ER_NO_SUCH_TABLE" || code === "ER_BAD_TABLE_ERROR";
+  const candidate = error && typeof error === "object"
+    ? error as { code?: string; message?: string }
+    : {};
+  const message = typeof candidate.message === "string" ? candidate.message : String(error ?? "");
+  return candidate.code === "ER_NO_SUCH_TABLE"
+    || candidate.code === "ER_BAD_TABLE_ERROR"
+    || /no such table: *payment_transactions|payment_transactions.*(not found|does not exist)/i.test(message);
 }
 
 export function safePaymentView(payment: PaymentRecord) {

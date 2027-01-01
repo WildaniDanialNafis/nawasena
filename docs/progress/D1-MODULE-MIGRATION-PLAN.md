@@ -165,3 +165,16 @@ No test may be weakened to obtain a passing result.
 - Do not access production data or secrets.
 - No production migration or deployment is part of code GO.
 - Keep each module marked BELUM DITERAPKAN — BELUM DIUJI until implementation and evidence exist.
+
+
+## 13. Candidate implementation status — 2027-01-01
+The Midtrans payment and invoice source migration has been implemented on candidate branch `devtrack/go-by-code` at parent SHA `95e26f50f0084035432591bf5f558abcac566e42e4bab64071628a6660dfe248`.
+
+Implemented candidate paths:
+- `app/payment/_lib.ts`
+- `app/payment/route.ts`
+- `app/api/invoices/[bookingId]/route.ts`
+
+The notification handler continues to delegate to the shared payment helper and has no direct database dependency.
+
+The implementation uses request-scoped D1 bindings and guarded atomic status transitions. The source-contract tests are static checks only. Exact-commit CI and D1 runtime/integration validation remain pending; this section does not claim runtime GO.

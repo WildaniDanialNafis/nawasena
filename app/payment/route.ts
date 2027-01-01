@@ -1,7 +1,7 @@
 import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
-import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1All, d1First, d1Run } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import {
   findLatestPaymentByBookingId,
   findPaymentByOrderId,
@@ -58,18 +58,12 @@ function parsePaymentMethod(value: unknown): CheckoutPaymentMethod | null {
 
 function isFutureUtcDatabaseDate(value: string | Date | null): boolean {
   if (!value) return false;
-
-  // mysql2 returns DATETIME as a JavaScript Date by default unless dateStrings
-  // is enabled. Handle both representations; calling .replace() on a Date
-  // throws and caused repeat checkout attempts to fail with a generic 502.
-  if (value instanceof Date) {
-    const timestamp = value.getTime();
-    return Number.isFinite(timestamp) && timestamp > Date.now();
-  }
-
-  const normalized = value.replace(" ", "T");
-  const parsed = new Date(`${normalized}Z`).getTime();
-  return Number.isFinite(parsed) && parsed > Date.now();
+  const raw = value instanceof Date ? value.toISOString() : value.trim();
+  if (!raw) return false;
+  const normalized = raw.includes("T") ? raw : raw.replace(" ", "T");
+  const hasTimezone = /(?:Z|[+-][0-9]{2}:?[0-9]{2})$/i.test(normalized);
+  const timestamp = Date.parse(hasTimezone ? normalized : `${normalized}Z`);
+  return Number.isFinite(timestamp) && timestamp > Date.now();
 }
 
 function getPublicApplicationOrigin(request: Request): string {
@@ -245,7 +239,9 @@ export async function GET(request: Request) {
       }
       if (ids.length === 0) return NextResponse.json({ success: true, payments: {} }, { headers: { "Cache-Control": "no-store" } });
       const placeholders = ids.map(() => "?").join(", ");
-      const [rows] = await getPool().execute<PaymentRecord[]>(
+      const db = await getRequestD1();
+      const rows = await d1All<PaymentRecord>(
+        db,
         `SELECT p.id, p.booking_id, p.order_id, p.amount, p.status, p.provider_status, p.requested_payment_method, p.payment_type,
                 p.transaction_id, p.snap_token, p.redirect_url, p.expires_at, p.created_at
          FROM payment_transactions p
@@ -266,7 +262,7 @@ export async function GET(request: Request) {
     return jsonError("Gunakan order_id atau booking_ids untuk memeriksa pembayaran.", 400, "MISSING_QUERY");
   } catch (error) {
     if (isPaymentTableMissing(error)) {
-      return jsonError("Tabel pembayaran belum disiapkan. Jalankan: sudo mysql hotel_booking < MIDTRANS-PAYMENT-SCHEMA.sql", 503, "PAYMENT_SCHEMA_MISSING");
+      return jsonError("Ledger pembayaran D1 belum disiapkan. Terapkan migrasi D1 yang tersedia sebelum membuka checkout.", 503, "PAYMENT_SCHEMA_MISSING");
     }
     console.error("GET /payment failed:", error);
     return jsonError("Status pembayaran belum dapat dimuat.", 500, "PAYMENT_STATUS_ERROR");
@@ -303,15 +299,19 @@ async function handleLocalSimulationAction(
         ? { status: "failed", providerStatus: "local_simulation_failed" }
         : { status: "cancelled", providerStatus: "local_simulation_cancelled" };
 
-    const [update] = await getPool().execute<ResultSetHeader>(
+    const db = await getRequestD1();
+    const update = await d1Run(
+      db,
       `UPDATE payment_transactions
        SET status = ?, provider_status = ?, payment_type = 'local_simulation',
-           paid_at = CASE WHEN ? = 'paid' THEN COALESCE(paid_at, UTC_TIMESTAMP()) ELSE paid_at END,
-           last_checked_at = UTC_TIMESTAMP()
+           paid_at = CASE WHEN ? = 'paid' THEN COALESCE(paid_at, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ELSE paid_at END,
+           last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
        WHERE order_id = ? AND status = 'pending' AND provider_status = 'local_simulation_pending'`,
       [next.status, next.providerStatus, next.status, orderId],
     );
-    if (update.affectedRows !== 1) {
+    if (update.meta.changes !== 1) {
       return jsonError("Status simulasi berubah. Muat ulang halaman sebelum mencoba lagi.", 409, "SIMULATION_STATE_CHANGED");
     }
     const refreshed = await findPaymentByOrderId(orderId);
@@ -321,7 +321,7 @@ async function handleLocalSimulationAction(
     });
   } catch (error) {
     if (isPaymentTableMissing(error)) {
-      return jsonError("Tabel pembayaran belum disiapkan. Jalankan: sudo mysql hotel_booking < MIDTRANS-PAYMENT-SCHEMA.sql", 503, "PAYMENT_SCHEMA_MISSING");
+      return jsonError("Ledger pembayaran D1 belum disiapkan. Terapkan migrasi D1 yang tersedia sebelum membuka checkout.", 503, "PAYMENT_SCHEMA_MISSING");
     }
     console.error("POST /payment local simulation failed:", error);
     return jsonError("Simulasi pembayaran belum dapat diproses.", 500, "SIMULATION_FAILED");
@@ -369,7 +369,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const [bookingRows] = await getPool().execute<RowDataPacket[]>(
+    const db = await getRequestD1();
+    const booking = await d1First<Record<string, unknown>>(
+      db,
       `SELECT b.id, b.user_id, b.room_id, b.check_in, b.check_out, b.status, b.created_at,
               r.name AS room_name, r.type AS room_type, u.name AS guest_name, u.email AS guest_email
        FROM bookings b
@@ -378,7 +380,6 @@ export async function POST(request: Request) {
        WHERE b.id = ? LIMIT 1`,
       [bookingId],
     );
-    const booking = bookingRows[0];
     if (!booking) return jsonError("Reservasi tidak ditemukan.", 404, "BOOKING_NOT_FOUND");
     // This prototype uses synthetic user ID 1 on the public booking form. IDs <= 50
     // are seed fixtures and deliberately cannot be charged through the payment flow.
@@ -394,12 +395,13 @@ export async function POST(request: Request) {
 
     // Payment is only enabled if this booking does not overlap another active booking.
     // This keeps S0/S1 control data from being charged accidentally in the research UI.
-    const [conflicts] = await getPool().execute<RowDataPacket[]>(
+    const conflicts = await d1All<{ id: number }>(
+      db,
       `SELECT id FROM bookings
        WHERE room_id = ? AND id <> ? AND status = 'confirmed'
          AND check_in < ? AND check_out > ?
        LIMIT 1`,
-      [Number(booking.room_id), bookingId, booking.check_out, booking.check_in],
+      [Number(booking.room_id), bookingId, String(booking.check_out), String(booking.check_in)],
     );
     if (conflicts.length > 0) {
       return jsonError("Reservasi ini berbenturan dengan reservasi aktif lain; checkout pembayaran tidak dibuka.", 409, "BOOKING_CONFLICT");
@@ -408,8 +410,8 @@ export async function POST(request: Request) {
     let latest = await findLatestPaymentByBookingId(bookingId);
     if (latest?.status === "pending" && !isFutureUtcDatabaseDate(latest.expires_at)) {
       if (String(latest.provider_status ?? "").startsWith("local_simulation_")) {
-        await getPool().execute(
-          "UPDATE payment_transactions SET status = 'expired' WHERE order_id = ? AND status = 'pending' AND provider_status = 'local_simulation_pending'",
+        await d1Run(db,
+          "UPDATE payment_transactions SET status = 'expired', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id = ? AND status = 'pending' AND provider_status = 'local_simulation_pending'",
           [latest.order_id],
         );
         latest = await findLatestPaymentByBookingId(bookingId);
@@ -428,8 +430,9 @@ export async function POST(request: Request) {
           latest = await syncPaymentWithMidtrans(latest.order_id);
         } catch (error) {
           if (error instanceof MidtransStatusApiError && error.statusCode === 404 && !latest.snap_token) {
-            await getPool().execute(
-              "UPDATE payment_transactions SET status = 'failed', provider_status = 'creation_not_found', last_checked_at = UTC_TIMESTAMP() WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL",
+            await d1Run(db,
+              "UPDATE payment_transactions SET status = 'failed', provider_status = 'creation_not_found', last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL",
               [latest.order_id],
             );
             latest = await findLatestPaymentByBookingId(bookingId);
@@ -453,8 +456,8 @@ export async function POST(request: Request) {
     }
     if (latest?.status === "pending" && latest.provider_status === "local_simulation_pending" && isFutureUtcDatabaseDate(latest.expires_at)) {
       if (paymentMode !== "local-simulation") {
-        await getPool().execute(
-          "UPDATE payment_transactions SET status = 'cancelled', provider_status = 'local_simulation_abandoned' WHERE order_id = ? AND status = 'pending'",
+        await d1Run(db,
+          "UPDATE payment_transactions SET status = 'cancelled', provider_status = 'local_simulation_abandoned', updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id = ? AND status = 'pending'",
           [latest.order_id],
         );
         latest = await findLatestPaymentByBookingId(bookingId);
@@ -469,8 +472,11 @@ export async function POST(request: Request) {
     }
 
     if (latest?.status === "pending" && !latest.snap_token && isFutureUtcDatabaseDate(latest.expires_at)) {
-      const createdAtTimestamp = latest.created_at
-        ? new Date(`${String(latest.created_at).replace(" ", "T")}Z`).getTime()
+      const createdAtRaw = String(latest.created_at ?? "").trim();
+      const createdAtNormalized = createdAtRaw.includes("T") ? createdAtRaw : createdAtRaw.replace(" ", "T");
+      const createdAtHasTimezone = /(?:Z|[+-][0-9]{2}:?[0-9]{2})$/i.test(createdAtNormalized);
+      const createdAtTimestamp = createdAtRaw
+        ? Date.parse(createdAtHasTimezone ? createdAtNormalized : `${createdAtNormalized}Z`)
         : Number.NaN;
       const stuckForMs = Number.isFinite(createdAtTimestamp) ? Date.now() - createdAtTimestamp : 0;
       if (paymentMode !== "sandbox" && !String(latest.provider_status ?? "").startsWith("local_simulation_")) {
@@ -490,8 +496,9 @@ export async function POST(request: Request) {
         latest = await syncPaymentWithMidtrans(latest.order_id);
       } catch (error) {
         if (error instanceof MidtransStatusApiError && error.statusCode === 404) {
-          await getPool().execute(
-            "UPDATE payment_transactions SET status = 'failed', provider_status = 'creation_not_found', last_checked_at = UTC_TIMESTAMP() WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL",
+          await d1Run(db,
+            "UPDATE payment_transactions SET status = 'failed', provider_status = 'creation_not_found', last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL",
             [latest.order_id],
           );
           latest = await findLatestPaymentByBookingId(bookingId);
@@ -554,12 +561,12 @@ export async function POST(request: Request) {
     }
 
     const orderId = `NWS-${bookingId}-${Date.now()}${String(randomInt(100, 999)).padStart(3, "0")}`;
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-    const pool = getPool();
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    
 
     if (paymentMode === "local-simulation") {
       const simulationUrl = `/payment/simulation?order_id=${encodeURIComponent(orderId)}`;
-      await pool.execute(
+      await d1Run(db,
         `INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status, requested_payment_method, redirect_url, expires_at)
          VALUES (?, ?, ?, 'pending', 'local_simulation_pending', ?, ?, ?)`,
         [bookingId, orderId, amount, "all", simulationUrl, expiresAt],
@@ -573,7 +580,7 @@ export async function POST(request: Request) {
       }, { headers: { "Cache-Control": "no-store" } });
     }
 
-    await pool.execute(
+    await d1Run(db,
       `INSERT INTO payment_transactions (booking_id, order_id, amount, status, requested_payment_method, expires_at)
        VALUES (?, ?, ?, 'pending', ?, ?)`,
       [bookingId, orderId, amount, parsedPaymentMethod, expiresAt],
@@ -598,9 +605,10 @@ export async function POST(request: Request) {
     } catch (error) {
       const definitivelyRejected = error instanceof SnapCreateError && error.outcome === "rejected";
       try {
-        await pool.execute(
+        await d1Run(db,
           `UPDATE payment_transactions
-           SET status = ?, provider_status = ?, last_checked_at = UTC_TIMESTAMP()
+           SET status = ?, provider_status = ?, last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
            WHERE order_id = ? AND status = 'pending'`,
           [definitivelyRejected ? "failed" : "pending", definitivelyRejected ? "creation_failed" : "creation_unknown", orderId],
         );
@@ -617,8 +625,8 @@ export async function POST(request: Request) {
       throw error;
     }
 
-    await pool.execute(
-      "UPDATE payment_transactions SET snap_token = ?, redirect_url = ? WHERE order_id = ?",
+    await d1Run(db,
+      "UPDATE payment_transactions SET snap_token = ?, redirect_url = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id = ?",
       [snap.token, snap.redirectUrl, orderId],
     );
     const payment = await findPaymentByOrderId(orderId);
@@ -632,14 +640,16 @@ export async function POST(request: Request) {
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (isPaymentTableMissing(error)) {
-      return jsonError("Tabel pembayaran belum disiapkan. Jalankan: sudo mysql hotel_booking < MIDTRANS-PAYMENT-SCHEMA.sql", 503, "PAYMENT_SCHEMA_MISSING");
+      return jsonError("Ledger pembayaran D1 belum disiapkan. Terapkan migrasi D1 yang tersedia sebelum membuka checkout.", 503, "PAYMENT_SCHEMA_MISSING");
     }
     const dbCode = error && typeof error === "object" ? (error as { code?: string }).code : undefined;
-    if (dbCode === "ER_DUP_ENTRY") {
+    const dbMessage = error instanceof Error ? error.message : String(error);
+    const activePaymentConflict = /UNIQUE constraint failed: *payment_transactions[.]booking_id|uq_payment_transactions_active_booking/i.test(dbMessage);
+    if (dbCode === "ER_DUP_ENTRY" || activePaymentConflict) {
       try {
         const active = await findLatestPaymentByBookingId(bookingId);
-        if (active?.status === "pending" && active.snap_token && isFutureUtcDatabaseDate(active.expires_at)) {
-          if (paymentMode === "sandbox" && config) {
+        if (active?.status === "pending" && isFutureUtcDatabaseDate(active.expires_at)) {
+          if (paymentMode === "sandbox" && config && active.snap_token) {
             return NextResponse.json({
               success: true,
               client_key: config.clientKey,
@@ -647,11 +657,12 @@ export async function POST(request: Request) {
               payment: { ...safePaymentView(active), token: active.snap_token, redirect_url: active.redirect_url },
             }, { headers: { "Cache-Control": "no-store" } });
           }
-          if (paymentMode === "local-simulation") {
+          if (paymentMode === "local-simulation" && active.provider_status === "local_simulation_pending") {
+            const simulationUrl = active.redirect_url || `/payment/simulation?order_id=${encodeURIComponent(active.order_id)}`;
             return NextResponse.json({
               success: true,
               environment: "local-simulation",
-              payment: { ...safePaymentView(active), token: "", redirect_url: active.redirect_url },
+              payment: { ...safePaymentView(active), token: "", redirect_url: simulationUrl },
             }, { headers: { "Cache-Control": "no-store" } });
           }
         }

@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import type { RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1First } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import { adminHasPermission, getCurrentAdmin } from "@/lib/admin-auth";
 import { getDevelopmentPaymentMode, getNightCount, getNightlyRate, isPaymentTableMissing, syncPaymentWithMidtrans } from "@/app/payment/_lib";
 
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-type InvoiceRow = RowDataPacket & {
+type InvoiceRow = {
   id: number;
   user_id: number;
   guest_name: string;
@@ -32,18 +32,20 @@ type InvoiceRow = RowDataPacket & {
 };
 
 async function readInvoiceRow(bookingId: number): Promise<InvoiceRow | null> {
-  const [rows] = await getPool().execute<InvoiceRow[]>(
+  const db = await getRequestD1();
+  return d1First<InvoiceRow>(
+    db,
     `SELECT b.id, b.user_id, u.name AS guest_name, u.email AS guest_email,
             b.room_id, r.name AS room_name, r.type AS room_type, r.capacity,
-            DATE_FORMAT(b.check_in, '%Y-%m-%d') AS check_in,
-            DATE_FORMAT(b.check_out, '%Y-%m-%d') AS check_out,
+            b.check_in AS check_in,
+            b.check_out AS check_out,
             b.status AS booking_status,
-            DATE_FORMAT(b.created_at, '%Y-%m-%dT%H:%i:%s') AS booking_created_at,
+            strftime('%Y-%m-%dT%H:%M:%S', b.created_at) AS booking_created_at,
             p.order_id, p.amount, p.status AS payment_status, p.payment_type, p.requested_payment_method,
             p.provider_status, p.transaction_id,
-            DATE_FORMAT(p.created_at, '%Y-%m-%dT%H:%i:%s') AS payment_created_at,
-            DATE_FORMAT(p.paid_at, '%Y-%m-%dT%H:%i:%s') AS paid_at,
-            DATE_FORMAT(p.expires_at, '%Y-%m-%dT%H:%i:%s') AS expires_at
+            strftime('%Y-%m-%dT%H:%M:%S', p.created_at) AS payment_created_at,
+            strftime('%Y-%m-%dT%H:%M:%S', p.paid_at) AS paid_at,
+            strftime('%Y-%m-%dT%H:%M:%S', p.expires_at) AS expires_at
      FROM bookings b
      INNER JOIN users u ON u.id = b.user_id
      INNER JOIN rooms r ON r.id = b.room_id
@@ -55,7 +57,6 @@ async function readInvoiceRow(bookingId: number): Promise<InvoiceRow | null> {
      WHERE b.id = ? LIMIT 1`,
     [bookingId],
   );
-  return rows[0] ?? null;
 }
 
 export async function GET(_request: Request, context: { params: Promise<{ bookingId: string }> }) {
