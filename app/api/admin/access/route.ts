@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { d1All, d1Batch, d1First, d1Run } from "@/lib/d1";
+import { d1All, d1Batch, d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
 import { adminHasPermission, getCurrentAdmin } from "@/lib/admin-auth";
 import { hashPassword, normalizeNawasenaEmail } from "@/lib/admin-auth-crypto.mjs";
