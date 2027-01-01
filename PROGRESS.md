@@ -596,3 +596,21 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation evidence: ESLint 0 errors / 4 existing warnings; Next.js conventions 55 source files passed; TypeScript passed; 142/142 unit tests passed; 5/5 D1 integration tests passed; static syntax checks passed; research sample validation passed; Next.js build passed; OpenNext Cloudflare build completed and generated `.open-next/worker.js`.
 - CI warnings only: 4 existing ESLint warnings (React Context provider modernization, `useContext`, and two unused disable directives), Node deprecations, and GitHub Actions `setup-node@v4` Node.js 20 deprecation warning. No CI errors.
 - Exact-SHA validation result: PASS. No live Midtrans, production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
+
+
+### NB-GO-033 — Fail closed on unsupported Midtrans transaction statuses
+- Date: 2027-01-01
+- Parent SHA: 93111a1816e0cde5e8e5b3e69fe82dac2720ad40a4c55cd47be02b904260f58e
+- Objective: prevent unknown or unsupported Midtrans transaction/fraud statuses from being silently interpreted as a normal pending payment.
+- Audit finding: app/payment/reconciliation.ts and the exported mapper in app/payment/_lib.ts defaulted every unrecognized transaction status to pending. The capture mapper also treated every fraud status other than accept as pending. This silently normalized chargeback/partial-chargeback and future provider states instead of identifying them as unsupported.
+- Acceptance criteria fixed before validation:
+  1. Documented statuses settlement, capture, pending, authorize, cancel, expire, deny, failure, refund, and partial_refund retain explicit mappings.
+  2. For capture, only fraud accept maps to paid, challenge remains pending, and deny maps to failed; missing or unrecognized fraud values fail closed.
+  3. Unsupported transaction statuses, including chargeback states not represented in the local payment-state model, must throw before any D1 persistence.
+  4. Integration tests execute the production reconciliation function against ephemeral Miniflare D1 and prove unsupported statuses leave payment state, provider status, timestamps, and refund totals unchanged.
+  5. Exact-SHA GitHub Actions is the accepted repository validation evidence; no live Midtrans call or production D1 operation.
+- Implementation: aligned both provider-status mappers with explicit transaction/fraud status handling; removed the unsafe fallback-to-pending behavior; added a production-function D1 integration test for chargeback, future status, and unknown capture fraud status.
+- Validation: exact-SHA GitHub Actions pending. No local command was executed from ChatGPT.
+- Production safety: CI configuration and delegated quality:all scripts inspected. CI runs lint, typecheck, unit tests, isolated Miniflare D1 integration, static/research checks, Next.js build, and OpenNext build. It does not invoke cf:preview; wrangler.jsonc contains a production D1 binding, so no Wrangler command is run. No live provider, production D1, remote migration, preview, deploy, release, PR, merge, or main-branch operation.
+- Roadmap delta: provider-status fail-closed behavior IMPLEMENTED / exact-SHA CI VALIDATION PENDING; explicit business handling for chargebacks remains an open follow-up because the current payment-state model has no chargeback state.
+- Next: inspect exact-SHA CI and every job step; then decide a separate chargeback lifecycle model without conflating chargeback with refund.

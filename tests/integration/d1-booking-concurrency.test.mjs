@@ -259,3 +259,48 @@ test("production reconciliation rejects invalid refund identity and D1 batch rol
   assert.equal(projection.refund_amount, 0);
   assert.equal(events.count, 0, "D1 batch failure must roll back the preceding refund event insert");
 });
+
+
+test("unsupported Midtrans statuses fail closed without mutating the payment ledger", async (t) => {
+  const harness = await createD1BookingHarness();
+  t.after(() => harness.dispose());
+  const { db, userId, roomId, createConfirmedBooking, reconcileMidtransPayment } = harness;
+  const bookingId = await createConfirmedBooking(db, {
+    userId, roomId, checkIn: "2027-04-10", checkOut: "2027-04-12",
+  });
+  const orderId = "NWS-UNKNOWN-STATUS-001";
+  await db.prepare(
+    "INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'pending', 'pending')",
+  ).bind(bookingId, orderId, 1300000).run();
+  const local = await db.prepare(
+    "SELECT id, booking_id, order_id, amount, status, provider_status, requested_payment_method, payment_type, transaction_id, snap_token, redirect_url, expires_at, created_at FROM payment_transactions WHERE order_id=?",
+  ).bind(orderId).first();
+  const base = {
+    order_id: orderId,
+    merchant_id: "G123456789",
+    gross_amount: "1300000.00",
+  };
+
+  await assert.rejects(
+    reconcileMidtransPayment(db, orderId, local, { ...base, transaction_status: "chargeback" }, "G123456789"),
+    /Status transaksi Midtrans tidak didukung: chargeback/,
+  );
+  await assert.rejects(
+    reconcileMidtransPayment(db, orderId, local, { ...base, transaction_status: "future_status" }, "G123456789"),
+    /Status transaksi Midtrans tidak didukung: future_status/,
+  );
+  await assert.rejects(
+    reconcileMidtransPayment(db, orderId, local, { ...base, transaction_status: "capture", fraud_status: "unknown" }, "G123456789"),
+    /Status fraud Midtrans tidak didukung/,
+  );
+
+  const unchanged = await db.prepare(
+    "SELECT status, provider_status, last_checked_at, refund_amount FROM payment_transactions WHERE order_id=?",
+  ).bind(orderId).first();
+  assert.deepEqual(unchanged, {
+    status: "pending",
+    provider_status: "pending",
+    last_checked_at: null,
+    refund_amount: 0,
+  }, "unsupported provider states must be rejected before any D1 write");
+});

@@ -74,15 +74,20 @@ export async function reconcileMidtransPayment(
 }
 
 function mapProviderStatus(status: MidtransStatusResponse): PaymentRecord["status"] {
-  const transactionStatus = (status.transaction_status ?? "").toLowerCase();
-  const fraudStatus = (status.fraud_status ?? "").toLowerCase();
+  const transactionStatus = (status.transaction_status ?? "").trim().toLowerCase();
+  const fraudStatus = (status.fraud_status ?? "").trim().toLowerCase();
   if (transactionStatus === "settlement") return "paid";
-  if (transactionStatus === "capture") return fraudStatus === "accept" ? "paid" : "pending";
+  if (transactionStatus === "capture") {
+    if (fraudStatus === "accept") return "paid";
+    if (fraudStatus === "challenge") return "pending";
+    if (fraudStatus === "deny") return "failed";
+    throw new Error("Status fraud Midtrans tidak didukung untuk transaksi capture.");
+  }
   if (transactionStatus === "pending" || transactionStatus === "authorize") return "pending";
   if (transactionStatus === "cancel") return "cancelled";
   if (transactionStatus === "expire") return "expired";
   if (transactionStatus === "deny" || transactionStatus === "failure") return "failed";
   if (transactionStatus === "refund") return "refunded";
   if (transactionStatus === "partial_refund") return "partially_refunded";
-  return "pending";
+  throw new Error(`Status transaksi Midtrans tidak didukung: ${transactionStatus || "(kosong)"}.`);
 }
