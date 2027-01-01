@@ -545,3 +545,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: repair committed as fe2961d9629807ae1dc86d7ce60ce0960dc36bb43e0ce3eedf9d00728152744c; exact-SHA GitHub Actions pending.
 - Production safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
 - Next: inspect the new exact-SHA CI run and logs; continue only for additional evidence-backed failures.
+
+
+### NB-GO-030 — Place reconciliation fixture in the consuming test scope
+- Date: 2027-01-01
+- Parent SHA: 7188880bf3fed5eb4a2d337d5281b632223b101d72973bf5025287f4560fd155
+- Failure evidence: GitHub Actions Run 53121305956, job 164496983120, exact SHA 7188880bf3fed5eb4a2d337d5281b632223b101d72973bf5025287f4560fd155; ESLint reported `tests/unit/payment-method-selection.test.mjs:26:9` — `reconciliation` assigned but never used.
+- Root cause: the previous repair inserted a second declaration into the payment preference test rather than relocating the declaration from that test to the payment status synchronization test. The latter already had a valid declaration; the former had an unused duplicate.
+- Repair: remove the unused declaration from the preference test and retain the declaration in the status-sync test that consumes it. No assertions, acceptance criteria, or runtime behavior changed.
+- Validation: code repair committed as d8f0fcb8a9492d288aabe31e3a224d89cd3008fc68ecbd6c0a80b450d330e5c5; exact-SHA CI pending.
+- Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
+- Next: validate exact SHA in GitHub Actions and inspect every failure before further repair.
