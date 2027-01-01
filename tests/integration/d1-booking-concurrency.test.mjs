@@ -307,4 +307,9 @@ test("unsupported Midtrans statuses fail closed without mutating the payment led
     last_checked_at: null,
     refund_amount: 0,
   }, "unsupported provider states must be rejected before any D1 write");
+
+  const booking = await db.prepare("SELECT status FROM bookings WHERE id=?").bind(bookingId).first();
+  const claims = await db.prepare("SELECT COUNT(*) AS count FROM booking_night_claims WHERE booking_id=?").bind(bookingId).first();
+  assert.equal(booking.status, "confirmed", "chargeback status must not cancel the reservation");
+  assert.equal(claims.count, 2, "chargeback status must not release the reserved nights");
 });
