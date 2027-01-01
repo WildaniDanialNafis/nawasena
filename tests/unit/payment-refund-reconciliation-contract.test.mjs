@@ -20,8 +20,8 @@ test("Midtrans reconciliation validates refund totals and persists deduplicated 
   const source = await read("app/payment/_lib.ts");
   const parser = await read("app/payment/refunds.ts");
   assert.match(source, /refund_amount/);
-  assert.match(source, /Status refund penuh Midtrans tidak cocok/);
-  assert.match(source, /Status refund sebagian Midtrans tidak cocok/);
+  assert.match(parser, /Status refund penuh Midtrans tidak cocok/);
+  assert.match(parser, /Status refund sebagian Midtrans tidak cocok/);
   assert.match(parser, /refund_key/);
   assert.match(parser, /refund_chargeback_uuid/);
   assert.match(parser, /refund_chargeback_id/);

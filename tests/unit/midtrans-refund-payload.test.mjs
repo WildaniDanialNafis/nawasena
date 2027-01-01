@@ -27,7 +27,7 @@ test("uses provider UUID or chargeback ID if refund_key is absent", () => {
 });
 test("rejects mismatched event totals, missing IDs, duplicate IDs and invalid amounts", () => {
   assert.throws(() => parseMidtransRefundSnapshot({ transaction_status: "partial_refund", refund_amount: "12000.00", refunds: [{ refund_key: "r1", refund_amount: "5000.00" }] }, 30000), /tidak cocok dengan refund_amount kumulatif/);
-  assert.throws(() => parseMidtransRefundSnapshot({ transaction_status: "partial_refund", refund_amount: "1000.00", refunds: [{ refund_amount: "1000.00" }] }, 30000), /identitas refund yang stabil/);
+  assert.throws(() => parseMidtransRefundSnapshot({ transaction_status: "partial_refund", refund_amount: "1000.00", refunds: [{ refund_amount: "1000.00" }] }, 30000), /ID provider yang stabil/);
   assert.throws(() => parseMidtransRefundSnapshot({ transaction_status: "partial_refund", refund_amount: "2000.00", refunds: [{ refund_key: "r1", refund_amount: "1000.00" }, { refund_key: "r1", refund_amount: "1000.00", bank_confirmed_at: "later" }] }, 30000), /identitas refund duplikat/);
   assert.throws(() => parseMidtransRefundSnapshot({ transaction_status: "partial_refund", refund_amount: "1000.00", refunds: [{ refund_key: "r1", refund_amount: "1.5" }] }, 30000), /Nominal pada riwayat refund Midtrans tidak valid/);
 });

@@ -417,3 +417,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: payload compatibility implementation complete; CI validation pending.
 - Roadmap delta: NB-GO-021 IMPLEMENTED / VALIDATION PENDING.
 - Next: inspect exact-SHA CI and repair failures without changing acceptance criteria.
+
+### NB-GO-022 — Align refund parser regression assertions with provider error contract
+- Date: 2027-01-01
+- Parent SHA: 714c366c8a282ef5a4f702f24a217a61e86cf10a1ba4f786de3923d2cd944f90
+- Failure evidence: GitHub Actions Run #68 (53117470917), job 164484916379, step Run full source quality gate. Unit suite reported 138 tests, 136 passed and 2 failed.
+- Root cause: both failures were test expectations, not implementation defects: one expected the wrong substring from the missing-provider-identity error; the contract test looked for refund-status validation messages in `_lib.ts` after the parser had intentionally been extracted to `app/payment/refunds.ts`.
+- Repair: match the actual stable-identity error wording and assert full/partial refund status validation in the extracted parser module.
+- Acceptance unchanged: documented Midtrans payload parsing, stable provider identity, idempotent enrichment, cumulative/event amount consistency and monotonic reconciliation.
+- Validation: corrected test assertions committed; exact-SHA CI pending.
+- Production safety: no production D1, Midtrans request, Wrangler, preview, deployment, release, PR, merge or main operation.
+- Next: inspect exact-SHA CI and continue repair only if a new evidence-backed failure appears.
