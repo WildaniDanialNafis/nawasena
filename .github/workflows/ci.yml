@@ -6,20 +6,47 @@ on:
       - "**"
   pull_request:
   workflow_dispatch:
+    inputs:
+      deploy_staging:
+        description: "Deploy the verified candidate to staging (separate owner approval required)"
+        type: boolean
+        default: false
+      expected_sha:
+        description: "Exact approved candidate SHA (required for staging)"
+        type: string
+        required: false
+      staging_schema_ready:
+        description: "Owner confirmed staging D1 migrations through 0007 are applied"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: nawasena-ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_staging && 'nawasena-staging' || format('nawasena-ci-{0}-{1}', github.workflow, github.ref) }}
+  cancel-in-progress: ${{ !(github.event_name == 'workflow_dispatch' && inputs.deploy_staging) }}
 
 jobs:
   quality:
     name: Source quality and Cloudflare build
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      artifact_id: ${{ steps.runtime_artifact.outputs.artifact-id }}
+      artifact_digest: ${{ steps.runtime_artifact.outputs.artifact-digest }}
     steps:
+      - name: Validate manual staging request
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_staging }}
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+          STAGING_SCHEMA_READY: ${{ inputs.staging_schema_ready }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/devtrack/go-by-code
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]
+          test "$EXPECTED_SHA" = "$GITHUB_SHA"
+          test "$STAGING_SCHEMA_READY" = true
       - name: Checkout
         uses: actions/checkout@v7.0.1
       - name: Set up Node.js
@@ -38,6 +65,7 @@ jobs:
           node --check research/v4/local-verify.mjs
           node scripts/check-worker-no-mysql.mjs
       - name: Upload OpenNext runtime bundle for white-box audit
+        id: runtime_artifact
         if: ${{ !cancelled() && steps.quality_gate.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -46,3 +74,106 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           include-hidden-files: true
+
+  deploy_staging:
+    name: Deploy approved candidate to staging
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_staging && inputs.staging_schema_ready && github.ref == 'refs/heads/devtrack/go-by-code' && inputs.expected_sha == github.sha }}
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: staging
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify staging-only deployment target
+        env:
+          STAGING_ACCOUNT_ID: ${{ vars.STAGING_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const config = JSON.parse(readFileSync('wrangler.jsonc', 'utf8'));
+          const staging = config.env?.staging;
+          const accountId = process.env.STAGING_ACCOUNT_ID;
+          assert.match(accountId ?? '', /^[0-9a-f]{32}$/, 'Missing or invalid staging account ID');
+          assert.equal(staging.name, 'nawasena-staging');
+          assert.deepEqual(staging.d1_databases, [{
+            binding: 'DB',
+            database_name: 'nawasena-staging-db',
+            database_id: 'd90c1777-629d-45c3-bbad-fa540a74b3cf',
+            migrations_dir: 'db/d1/migrations'
+          }]);
+          assert.notEqual(config.name, staging.name);
+          assert.ok(config.d1_databases.every(db => db.database_id !== staging.d1_databases[0].database_id));
+          assert.equal(config.main, '.open-next/worker.js');
+          assert.deepEqual(config.assets, { directory: '.open-next/assets', binding: 'ASSETS' });
+          assert.equal(config.build, undefined);
+          assert.equal(staging.build, undefined);
+          // Use a staging-only config so even a default target cannot be production.
+          const target = {
+            name: staging.name,
+            account_id: accountId,
+            keep_vars: true,
+            main: config.main,
+            compatibility_date: config.compatibility_date,
+            compatibility_flags: config.compatibility_flags,
+            upload_source_maps: config.upload_source_maps,
+            assets: config.assets,
+            observability: config.observability,
+            d1_databases: staging.d1_databases,
+            env: { staging: { name: staging.name, account_id: accountId, keep_vars: true, d1_databases: staging.d1_databases } }
+          };
+          writeFileSync('wrangler.staging.generated.jsonc', JSON.stringify(target, null, 2), { flag: 'wx', mode: 0o600 });
+          JS
+      - name: Download and verify same-run CI artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.quality.outputs.artifact_id }}
+          ARTIFACT_DIGEST: ${{ needs.quality.outputs.artifact_digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$ARTIFACT_DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID" | jq -e \
+            --arg id "$ARTIFACT_ID" --arg run "$GITHUB_RUN_ID" --arg sha "$GITHUB_SHA" --arg digest "$ARTIFACT_DIGEST" \
+            '(.id | tostring) == $id and (.workflow_run.id | tostring) == $run and
+             .workflow_run.head_sha == $sha and .workflow_run.head_branch == "devtrack/go-by-code" and
+             .name == ("nawasena-opennext-runtime-" + $sha) and
+             .digest == ("sha256:" + $digest) and .expired == false' > /dev/null
+          archive="$RUNNER_TEMP/staging-runtime.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT_ID/zip" > "$archive"
+          printf '%s  %s\n' "$ARTIFACT_DIGEST" "$archive" | sha256sum --check --strict
+          test ! -e .open-next
+          mkdir .open-next
+          unzip -q "$archive" -d .open-next
+          test -f .open-next/worker.js
+          test -d .open-next/assets
+      - name: Confirm branch still points to approved candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/devtrack/go-by-code" --jq '.object.sha')"
+          test "$current" = "$GITHUB_SHA"
+      - name: Deploy to staging only
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STAGING_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.STAGING_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[0-9a-f]{32}$ ]]
+          ./node_modules/.bin/opennextjs-cloudflare deploy --config=wrangler.staging.generated.jsonc --env=staging
