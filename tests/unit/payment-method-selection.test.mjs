@@ -51,6 +51,7 @@ test("Snap receives the guest email from the booking instead of a hard-coded dem
 
 test("payment status sync uses an atomic guarded D1 update for status and provider metadata", async () => {
   const lib = await read("app/payment/_lib.ts");
+  const reconciliation = await read("app/payment/reconciliation.ts");
   assert.match(lib, /getRequestD1\(\)/);
   assert.match(reconciliation, /const allowedTransition =/);
   assert.match(reconciliation, /status = CASE WHEN/);
