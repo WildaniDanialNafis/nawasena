@@ -556,3 +556,15 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: code repair committed as d8f0fcb8a9492d288aabe31e3a224d89cd3008fc68ecbd6c0a80b450d330e5c5; exact-SHA CI pending.
 - Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
 - Next: validate exact SHA in GitHub Actions and inspect every failure before further repair.
+
+
+### NB-GO-031 — Correct escaped reconciliation contract regexes
+- Date: 2027-01-01
+- Parent SHA: fc12c62a8c0f133c274037ee6b1650b0e18787fc35fde15afefe11adcfa409d3
+- Failure evidence: GitHub Actions Run 53121959153, job 164499035318, exact SHA fc12c62a8c0f133c274037ee6b1650b0e18787fc35fde15afefe11adcfa409d3; 136/138 unit tests passed and tests 88 and 91 failed because source-contract regular expressions over-escaped literal SQL placeholders/parentheses and character classes after the reconciliation module extraction.
+- Root cause: the test regexes matched literal backslashes rather than SQL '?' placeholders, grouping parentheses, and the intended whitespace character class in app/payment/reconciliation.ts.
+- Repair: correct the regex escaping in tests/unit/payment-method-selection.test.mjs while preserving the assertions and their behavioral intent. No application runtime code or acceptance criteria changed.
+- CI log summary: ESLint passed with 0 errors and 4 existing warnings; Next.js conventions passed for 54 source files; TypeScript passed; unit tests had 2 assertion failures; D1 integration/build stages did not run because the quality command stopped at the unit-test failure.
+- Validation: exact-SHA GitHub Actions for the repair commit pending.
+- Production safety: CI workflow inspected; it runs on push to any branch and performs lint/typecheck/tests/research validation/Next build/OpenNext build only. cf:preview is not invoked. No Wrangler command, remote D1, production database, migration, Midtrans request, preview, deployment, release, PR, merge, or main-branch operation.
+- Next: inspect the new exact-SHA Actions run and all job steps/logs; continue repairing only evidence-backed failures without relaxing the NB-GO-024 acceptance criteria.
