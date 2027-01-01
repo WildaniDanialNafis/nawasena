@@ -15,6 +15,23 @@ const audit = (db: Awaited<ReturnType<typeof getRequestD1>>, actorId: number, ac
   db.prepare(`INSERT INTO audit_logs (actor_user_id, action_code, entity_type, entity_id, summary, metadata)
     VALUES (?, ?, ?, ?, ?, ?)`).bind(actorId, action, entityType, entityId === null ? null : String(entityId).slice(0, 120), summary.slice(0, 255), metadata ? JSON.stringify(metadata) : null);
 
+// This must be the final statement of the same D1 batch as the mutation.
+// A NULL summary violates audit_logs.summary NOT NULL, aborting the entire
+// batch (including session revocation). This checks the POST-mutation state,
+// not the possibly stale preliminary count. A single non-super-admin target
+// retains the existing set_status behavior when no super_admin has been seeded.
+const guardedSuperAdminAudit = (db: Awaited<ReturnType<typeof getRequestD1>>, actorId: number, action: string, entityType: string, entityId: string | number, summary: string, metadata: Record<string, unknown>, nonSuperTargetId: number | null = null) =>
+  db.prepare(`INSERT INTO audit_logs (actor_user_id, action_code, entity_type, entity_id, summary, metadata)
+    VALUES (?, ?, ?, ?, CASE WHEN EXISTS (
+      SELECT 1 FROM users u JOIN user_roles ur ON ur.user_id = u.id JOIN roles r ON r.id = ur.role_id
+      WHERE r.code = 'super_admin' AND r.status = 'active' AND u.status = 'active'
+        AND u.password_hash IS NOT NULL AND lower(u.email) LIKE '%@nawasena.com'
+    ) OR (? IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+      WHERE ur.user_id = ? AND r.code = 'super_admin'
+    )) THEN ? ELSE NULL END, ?)`)
+    .bind(actorId, action, entityType, String(entityId).slice(0, 120), nonSuperTargetId, nonSuperTargetId, summary.slice(0, 255), JSON.stringify(metadata));
+
 export async function GET(request: Request) {
   void request.url;
   try {
@@ -123,9 +140,13 @@ export async function POST(request: Request) {
            WHERE r.code = 'super_admin' AND r.status = 'active' AND u.status = 'active' AND u.password_hash IS NOT NULL AND u.id IN (${marks})`, ids);
         if (Number(counts?.total ?? 0) - Number(selected?.total ?? 0) < 1) return json({ success: false, message: "Aksi ini akan menonaktifkan super_admin aktif terakhir. Tidak ada perubahan dilakukan." }, 409);
       }
-      const statements = [db.prepare(`UPDATE users SET status = ? WHERE id IN (${marks})`).bind(status, ...ids)];
-      if (status === "disabled") statements.push(db.prepare(`DELETE FROM user_sessions WHERE user_id IN (${marks})`).bind(...ids));
-      statements.push(audit(db, admin.id, "user.bulk_status_updated", "user", ids.join(","), `Status ${ids.length} akun internal menjadi ${status}.`, { user_ids: ids, status, sessions_revoked: status === "disabled" }));
+      // Use one bound JSON array so the existing limit of 100 IDs also fits
+      // D1's 100-parameter limit when the status value is bound.
+      const idsJson = JSON.stringify(ids);
+      const statements = [db.prepare("UPDATE users SET status = ? WHERE id IN (SELECT value FROM json_each(?))").bind(status, idsJson)];
+      if (status === "disabled") statements.push(db.prepare("DELETE FROM user_sessions WHERE user_id IN (SELECT value FROM json_each(?))").bind(idsJson));
+      const statusAudit = status === "disabled" ? guardedSuperAdminAudit : audit;
+      statements.push(statusAudit(db, admin.id, "user.bulk_status_updated", "user", ids.join(","), `Status ${ids.length} akun internal menjadi ${status}.`, { user_ids: ids, status, sessions_revoked: status === "disabled" }));
       await d1Batch(db, statements);
       return json({ success: true, updated: ids.length, message: `${ids.length} akun internal berhasil ${status === "active" ? "diaktifkan" : "dinonaktifkan"}.` });
     }
@@ -156,7 +177,9 @@ export async function POST(request: Request) {
         await d1Batch(db, [
           db.prepare("UPDATE users SET status = ? WHERE id = ?").bind(requestedStatus as string, id),
           ...(requestedStatus === "disabled" ? [db.prepare("DELETE FROM user_sessions WHERE user_id = ?").bind(id)] : []),
-          audit(db, admin.id, "user.status_updated", "user", id, `Status akun ${user.email} menjadi ${requestedStatus}.`, { status: requestedStatus }),
+          requestedStatus === "disabled"
+            ? guardedSuperAdminAudit(db, admin.id, "user.status_updated", "user", id, `Status akun ${user.email} menjadi ${requestedStatus}.`, { status: requestedStatus }, id)
+            : audit(db, admin.id, "user.status_updated", "user", id, `Status akun ${user.email} menjadi ${requestedStatus}.`, { status: requestedStatus }),
         ]);
       } else {
         await d1Batch(db, [
@@ -196,8 +219,8 @@ export async function POST(request: Request) {
           if (Number(counts?.total ?? 0) - Number(selected?.total ?? 0) < 1) return json({ success: false, message: "Role super_admin aktif terakhir tidak boleh dicabut." }, 409);
         }
         await d1Batch(db, [
-          db.prepare(`DELETE FROM user_roles WHERE user_id IN (${marks}) AND role_id = ?`).bind(...ids, role.id),
-          audit(db, admin.id, "role.revoked", "user_role", ids.join(","), `Role dicabut dari ${ids.length} akun.`, { user_ids: ids, role_code: roleCode, action }),
+          db.prepare("DELETE FROM user_roles WHERE user_id IN (SELECT value FROM json_each(?)) AND role_id = ?").bind(JSON.stringify(ids), role.id),
+          (roleCode === "super_admin" ? guardedSuperAdminAudit : audit)(db, admin.id, "role.revoked", "user_role", ids.join(","), `Role dicabut dari ${ids.length} akun.`, { user_ids: ids, role_code: roleCode, action }),
         ]);
       }
       return json({ success: true, updated: ids.length, message: action === "assign" ? `Role ${roleCode} diberikan ke ${ids.length} akun.` : `Role ${roleCode} dicabut dari ${ids.length} akun.` });
@@ -207,6 +230,10 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/UNIQUE constraint failed: users\.email/i.test(message)) return json({ success: false, message: "Email tersebut sudah digunakan." }, 409);
+    if ((action === "bulk_status" || action === "set_status" || action === "revoke")
+      && /NOT NULL constraint failed: audit_logs\.summary/i.test(message)) {
+      return json({ success: false, message: "Aksi ini akan menghilangkan super_admin aktif terakhir. Tidak ada perubahan dilakukan." }, 409);
+    }
     console.error("POST /api/admin/access failed:", error);
     return json({ success: false, message: "Perubahan akun atau assignment role belum dapat disimpan." }, 500);
   }
