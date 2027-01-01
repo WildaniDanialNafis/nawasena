@@ -392,3 +392,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: implementation committed on candidate branch; validation pending.
 - Roadmap delta: refund ledger and provider reconciliation IMPLEMENTED / VALIDATION PENDING.
 - Next: inspect exact-SHA CI and repair failures without changing acceptance criteria.
+
+
+### NB-GO-020 — Bind refund reconciliation update through D1 prepared statement
+- Date: 2027-01-01
+- Parent SHA: 76aafaaade0d43fac40946ff158af613a0aeca50a9206171a55028d19337d672
+- Trigger: exact-SHA CI Run #66 (53116917552), job 164483182556, failed during TypeScript typecheck at `app/payment/_lib.ts:332` because the D1 `prepare()` API accepts SQL only; the update's bind array was mistakenly passed as a second argument.
+- Repair: bind the complete ordered parameter list through the prepared statement's `.bind(...values)` method before including it in the atomic D1 batch. Also keep unpaid booking estimates from appearing as collected net revenue in the admin projection.
+- Acceptance unchanged: refund event inserts and payment projection update remain one atomic D1 batch; provider totals remain monotonic and bounded; admin gross/refunded/net reporting remains explicit.
+- Validation: correction committed; exact-SHA CI pending.
+- Production safety: no remote D1, Midtrans refund request, Wrangler, preview, deployment, release, PR, merge, or main-branch operation.
+- Next: inspect exact-SHA CI and repair further failures without changing acceptance criteria.

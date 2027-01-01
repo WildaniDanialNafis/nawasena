@@ -328,8 +328,8 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
          refund_checked_at = CASE WHEN ? IS NULL THEN refund_checked_at ELSE ${checkedAt} END,
          last_checked_at = ${checkedAt},
          updated_at = ${checkedAt}
-     WHERE order_id = ? AND ABS(amount - ?) <= 0.001`,
-    [
+     WHERE order_id = ? AND ABS(amount - ?) <= 0.001`).bind(
+    ...[
       ...transitionBindings(), nextStatus,
       ...transitionBindings(), providerStatus.transaction_status ?? null,
       ...transitionBindings(), providerStatus.transaction_id ?? null,
