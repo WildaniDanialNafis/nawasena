@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import type { RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1All } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import { adminHasPermission, getCurrentAdmin } from "@/lib/admin-auth";
 
 export async function GET(request: Request) {
@@ -9,7 +9,8 @@ export async function GET(request: Request) {
     const admin = await getCurrentAdmin();
     if (!admin) return NextResponse.json({ success: false, message: "Silakan masuk sebagai admin." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     if (!adminHasPermission(admin, "users.view")) return NextResponse.json({ success: false, message: "Permission tidak mencukupi." }, { status: 403, headers: { "Cache-Control": "no-store" } });
-    const [users] = await getPool().query<RowDataPacket[]>(
+    const db = await getRequestD1();
+    const users = await d1All<Record<string, unknown>>(db,
       `SELECT u.id, u.name, u.email,
               COUNT(b.id) AS booking_count,
               SUM(b.status = 'confirmed') AS confirmed_count

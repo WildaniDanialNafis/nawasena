@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import type { RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1All } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import { adminHasPermission, getCurrentAdmin } from "@/lib/admin-auth";
 
 export async function GET(request: Request) {
@@ -9,24 +9,24 @@ export async function GET(request: Request) {
     const admin = await getCurrentAdmin();
     if (!admin) return NextResponse.json({ success: false, message: "Silakan masuk sebagai admin." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     if (!adminHasPermission(admin, "dashboard.view")) return NextResponse.json({ success: false, message: "Permission tidak mencukupi." }, { status: 403, headers: { "Cache-Control": "no-store" } });
-    const pool = getPool();
-    const [roomRows] = await pool.query<RowDataPacket[]>(
+    const db = await getRequestD1();
+    const roomRows = await d1All<Record<string, unknown>>(db,
       "SELECT COUNT(*) AS total, SUM(status = 'available') AS available FROM rooms",
     );
-    const [bookingRows] = await pool.query<RowDataPacket[]>(
+    const bookingRows = await d1All<Record<string, unknown>>(db,
       `SELECT COUNT(*) AS total,
               SUM(status = 'confirmed') AS confirmed,
               SUM(status = 'cancelled') AS cancelled,
-              SUM(status = 'confirmed' AND check_in = UTC_DATE()) AS check_in_today,
-              SUM(status = 'confirmed' AND check_out = UTC_DATE()) AS check_out_today
+              SUM(status = 'confirmed' AND check_in = date('now')) AS check_in_today,
+              SUM(status = 'confirmed' AND check_out = date('now')) AS check_out_today
        FROM bookings`,
     );
-    const [userRows] = await pool.query<RowDataPacket[]>("SELECT COUNT(*) AS total FROM users WHERE LOWER(email) NOT LIKE '%@nawasena.com'");
-    const [recentRows] = await pool.query<RowDataPacket[]>(
+    const userRows = await d1All<Record<string, unknown>>(db, "SELECT COUNT(*) AS total FROM users WHERE LOWER(email) NOT LIKE '%@nawasena.com'");
+    const recentRows = await d1All<Record<string, unknown>>(db,
       `SELECT b.id, u.name AS guest_name, r.name AS room_name, r.type AS room_type,
-              DATE_FORMAT(b.check_in, '%Y-%m-%d') AS check_in,
-              DATE_FORMAT(b.check_out, '%Y-%m-%d') AS check_out,
-              b.status, DATE_FORMAT(b.created_at, '%Y-%m-%dT%H:%i:%s') AS created_at
+              substr(b.check_in, 1, 10) AS check_in,
+              substr(b.check_out, 1, 10) AS check_out,
+              b.status, replace(substr(b.created_at, 1, 19), ' ', 'T') AS created_at
        FROM bookings b INNER JOIN users u ON u.id = b.user_id INNER JOIN rooms r ON r.id = b.room_id
        ORDER BY b.created_at DESC, b.id DESC LIMIT 8`,
     );

@@ -38,7 +38,7 @@ export async function applyMigration(db, path) {
  * production booking helper. No Wrangler config, account credentials, or
  * remote D1 binding is read by this harness.
  */
-export async function createD1BookingHarness() {
+export async function createD1BookingHarness({ includeAdminDashboard = false } = {}) {
   const tempDir = await mkdtemp(join(tmpdir(), "nawasena-d1-booking-"));
   const miniflare = new Miniflare({
     workers: [{
@@ -119,35 +119,40 @@ export async function createD1BookingHarness() {
     await writeFile(notificationPath, notificationBundle.outputFiles[0].text, "utf8");
     const notification = await import(pathToFileURL(notificationPath).href);
 
-    // Bundle the actual admin research route with only Next.js/auth/request-context adapters stubbed.
-    const researchBundle = await build({
-      entryPoints: [resolve(root, "app/api/admin/research/route.ts")],
-      bundle: true,
-      platform: "node",
-      format: "esm",
-      target: "node22",
-      write: false,
-      alias: { "@": root },
-      plugins: [{
-        name: "nawasena-admin-research-test-adapters",
-        setup(buildApi) {
-          buildApi.onResolve({ filter: new RegExp("^next/server$") }, () => ({ path: "next-server", namespace: "nawasena-research-test" }));
-          buildApi.onResolve({ filter: new RegExp("^@/lib/admin-auth$") }, () => ({ path: "admin-auth", namespace: "nawasena-research-test" }));
-          buildApi.onResolve({ filter: new RegExp("^@/lib/d1-context$") }, () => ({ path: "d1-context", namespace: "nawasena-research-test" }));
-          buildApi.onLoad({ filter: /.*/, namespace: "nawasena-research-test" }, (args) => ({
-            loader: "js",
-            contents: args.path === "next-server"
-              ? 'export const NextResponse = { json(body, init = {}) { return new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) } }); } };'
-              : args.path === "admin-auth"
-                ? 'export async function getCurrentAdmin() { return globalThis.__NAWASENA_TEST_ADMIN ?? null; } export function adminHasPermission(admin, permission) { return Boolean(admin?.permissions?.includes(permission)); }'
-                : 'export async function getRequestD1() { return globalThis.__NAWASENA_TEST_D1; }',
-          }));
-        },
-      }],
-    });
-    const researchPath = join(tempDir, "admin-research-route.mjs");
-    await writeFile(researchPath, researchBundle.outputFiles[0].text, "utf8");
-    const researchRoute = await import(pathToFileURL(researchPath).href);
+    // Bundle actual admin routes with only Next.js/auth/request-context adapters stubbed.
+    const bundleAdminRoute = async (route) => {
+      const bundle = await build({
+        entryPoints: [resolve(root, `app/api/admin/${route}/route.ts`)],
+        bundle: true,
+        platform: "node",
+        format: "esm",
+        target: "node22",
+        write: false,
+        alias: { "@": root },
+        plugins: [{
+          name: "nawasena-admin-research-test-adapters",
+          setup(buildApi) {
+            buildApi.onResolve({ filter: new RegExp("^next/server$") }, () => ({ path: "next-server", namespace: "nawasena-research-test" }));
+            buildApi.onResolve({ filter: new RegExp("^@/lib/admin-auth$") }, () => ({ path: "admin-auth", namespace: "nawasena-research-test" }));
+            buildApi.onResolve({ filter: new RegExp("^@/lib/d1-context$") }, () => ({ path: "d1-context", namespace: "nawasena-research-test" }));
+            buildApi.onLoad({ filter: /.*/, namespace: "nawasena-research-test" }, (args) => ({
+              loader: "js",
+              contents: args.path === "next-server"
+                ? 'export const NextResponse = { json(body, init = {}) { return new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) } }); } };'
+                : args.path === "admin-auth"
+                  ? 'export async function getCurrentAdmin() { return globalThis.__NAWASENA_TEST_ADMIN ?? null; } export function adminHasPermission(admin, permission) { return Boolean(admin?.permissions?.includes(permission)); }'
+                  : 'export async function getRequestD1() { return globalThis.__NAWASENA_TEST_D1; }',
+            }));
+          },
+        }],
+      });
+      const routePath = join(tempDir, `admin-${route}-route.mjs`);
+      await writeFile(routePath, bundle.outputFiles[0].text, "utf8");
+      return import(pathToFileURL(routePath).href);
+    };
+    const researchRoute = await bundleAdminRoute("research");
+    const overviewRoute = includeAdminDashboard ? await bundleAdminRoute("overview") : null;
+    const usersRoute = includeAdminDashboard ? await bundleAdminRoute("users") : null;
 
     const userResult = await db.prepare(
       "INSERT INTO users (name, email, status) VALUES (?, ?, 'active')",
@@ -165,6 +170,8 @@ export async function createD1BookingHarness() {
       reconcileMidtransPayment: reconciliation.reconcileMidtransPayment,
       notificationPost: notification.POST,
       adminResearchGet: researchRoute.GET,
+      adminOverviewGet: overviewRoute?.GET,
+      adminUsersGet: usersRoute?.GET,
       async dispose() {
         await miniflare.dispose();
         await rm(tempDir, { recursive: true, force: true });
