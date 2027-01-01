@@ -588,3 +588,11 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Summary before/after: before, API and webhook used the same configured key and could not follow key separation; after, API and webhook keys are independently configurable with a backward-compatible fallback.
 - Roadmap: Midtrans webhook key-rotation compatibility moves from NOT SUPPORTED to IMPLEMENTED / CI VALIDATION PENDING. Further payment lifecycle audit remains open.
 - Next: validate this exact branch SHA in GitHub Actions, inspect every step and full logs, repair only evidence-backed failures, then continue the remaining payment/refund lifecycle audit.
+
+
+### NB-GO-032 — Validation addendum
+- Candidate implementation SHA: 65e7e34463850148386b0e6aed573948c46fb1e8bd8ff125d48fff1a17ff7db5
+- Exact-SHA GitHub Actions run 53123068718: SUCCESS; job 164502507360 (`Source quality and Cloudflare build`) completed all steps successfully.
+- Validation evidence: ESLint 0 errors / 4 existing warnings; Next.js conventions 55 source files passed; TypeScript passed; 142/142 unit tests passed; 5/5 D1 integration tests passed; static syntax checks passed; research sample validation passed; Next.js build passed; OpenNext Cloudflare build completed and generated `.open-next/worker.js`.
+- CI warnings only: 4 existing ESLint warnings (React Context provider modernization, `useContext`, and two unused disable directives), Node deprecations, and GitHub Actions `setup-node@v4` Node.js 20 deprecation warning. No CI errors.
+- Exact-SHA validation result: PASS. No live Midtrans, production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
