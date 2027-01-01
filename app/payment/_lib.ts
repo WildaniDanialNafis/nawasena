@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { d1Batch, d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
+import { parseMidtransRefundSnapshot } from "./refunds";
 
 export type PaymentState =
   | "pending"
@@ -222,40 +223,6 @@ export async function findLatestPaymentByBookingId(bookingId: number): Promise<P
 }
 
 
-function stableRefundJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(stableRefundJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${stableRefundJson(record[key])}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-type RefundSnapshot = { total: number | null; events: Array<{ key: string; amount: number | null; payload: string }> };
-function parseRefundSnapshot(provider: MidtransStatusResponse, grossAmount: number): RefundSnapshot {
-  const transactionStatus = (provider.transaction_status ?? "").toLowerCase();
-  const hasTotal = provider.refund_amount !== undefined;
-  if ((transactionStatus === "refund" || transactionStatus === "partial_refund") && !hasTotal) throw new Error("Midtrans tidak menyertakan refund_amount untuk transaksi refund.");
-  let total: number | null = null;
-  if (hasTotal) {
-    total = Number(provider.refund_amount);
-    if (!Number.isSafeInteger(total) || total < 0 || total > grossAmount) throw new Error("Nominal refund Midtrans tidak valid atau melebihi nominal transaksi.");
-  }
-  if (transactionStatus === "refund" && total !== grossAmount) throw new Error("Status refund penuh Midtrans tidak cocok dengan total nominal refund.");
-  if (transactionStatus === "partial_refund" && (total === null || total <= 0 || total >= grossAmount)) throw new Error("Status refund sebagian Midtrans tidak cocok dengan total nominal refund.");
-  if (provider.refunds !== undefined && !Array.isArray(provider.refunds)) throw new Error("Riwayat refund Midtrans memiliki format yang tidak valid.");
-  const events = (provider.refunds ?? []).map((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) throw new Error("Entri riwayat refund Midtrans tidak valid.");
-    const payload = stableRefundJson(item);
-    const rawAmount = (item as Record<string, unknown>).amount;
-    let amount: number | null = null;
-    if (rawAmount !== undefined) {
-      amount = Number(rawAmount);
-      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > grossAmount) throw new Error("Nominal pada riwayat refund Midtrans tidak valid.");
-    }
-    return { key: createHash("sha256").update(payload).digest("hex"), amount, payload };
-  });
-  return { total, events };
-}
 
 export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentRecord> {
   const config = getMidtransConfig();
@@ -294,7 +261,7 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   }
 
   const nextStatus = mapProviderStatus(providerStatus);
-  const refundSnapshot = parseRefundSnapshot(providerStatus, providerAmount);
+  const refundSnapshot = parseMidtransRefundSnapshot(providerStatus, providerAmount);
   // Provider status is authoritative: a local deadline never expires a transaction.
   // Only a Midtrans "expire" response maps to expired in mapProviderStatus().
   // D1 has no interactive row locks. Guard each transition in the UPDATE itself
@@ -325,7 +292,7 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
            ELSE paid_at
          END,
          refund_amount = CASE WHEN ? IS NULL THEN refund_amount WHEN refund_amount IS NULL OR refund_amount <= ? THEN ? ELSE refund_amount END,
-         refund_checked_at = CASE WHEN ? IS NULL THEN refund_checked_at ELSE ${checkedAt} END,
+         refund_checked_at = CASE WHEN ? IS NULL OR (refund_amount IS NOT NULL AND refund_amount > ?) THEN refund_checked_at ELSE ${checkedAt} END,
          last_checked_at = ${checkedAt},
          updated_at = ${checkedAt}
      WHERE order_id = ? AND ABS(amount - ?) <= 0.001`).bind(
@@ -335,7 +302,7 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
       ...transitionBindings(), providerStatus.transaction_id ?? null,
       ...transitionBindings(), providerStatus.payment_type ?? null,
       ...transitionBindings(), nextStatus,
-      refundSnapshot.total, refundSnapshot.total, refundSnapshot.total, refundSnapshot.total,
+      refundSnapshot.total, refundSnapshot.total, refundSnapshot.total, refundSnapshot.total, refundSnapshot.total,
       orderId, providerAmount,
     ],
   );

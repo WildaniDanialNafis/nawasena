@@ -18,13 +18,18 @@ test("refund migration stores provider totals and idempotent refund event eviden
 
 test("Midtrans reconciliation validates refund totals and persists deduplicated evidence atomically", async () => {
   const source = await read("app/payment/_lib.ts");
+  const parser = await read("app/payment/refunds.ts");
   assert.match(source, /refund_amount/);
   assert.match(source, /Status refund penuh Midtrans tidak cocok/);
   assert.match(source, /Status refund sebagian Midtrans tidak cocok/);
-  assert.match(source, /createHash\("sha256"\)\.update\(payload\)/);
+  assert.match(parser, /refund_key/);
+  assert.match(parser, /refund_chargeback_uuid/);
+  assert.match(parser, /refund_chargeback_id/);
+  assert.match(parser, /item\.refund_amount/);
   assert.match(source, /INSERT OR IGNORE INTO payment_refund_events/);
   assert.match(source, /d1Batch\(db, \[\.\.\.eventStatements, paymentUpdate\]\)/);
   assert.match(source, /refund_amount = CASE/);
+  assert.match(source, /refund_amount IS NOT NULL AND refund_amount > \?/);
 });
 
 test("admin payment projection and dashboard expose gross, refunded, and net amounts", async () => {

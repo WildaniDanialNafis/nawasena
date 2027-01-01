@@ -403,3 +403,17 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: correction committed; exact-SHA CI pending.
 - Production safety: no remote D1, Midtrans refund request, Wrangler, preview, deployment, release, PR, merge, or main-branch operation.
 - Next: inspect exact-SHA CI and repair further failures without changing acceptance criteria.
+
+### NB-GO-021 — Match Midtrans refund payload schema and stable event identity
+- Date: 2027-01-01
+- Parent SHA: d9225d114e4ca1fa09cf2030753f870afb877a882ce22118bc04674370df88c7
+- Objective: verify and implement compatibility with actual Legacy Core API Get Status refund payloads, including cumulative totals, per-refund fields, stable IDs, and later bank-confirmation enrichment.
+- Evidence: Context7 `/websites/midtrans`, topic Get Status API refund details; official docs at https://docs.midtrans.com/docs/get-status-api-requests and https://docs.midtrans.com/reference/get-transaction-status. Midtrans documents transaction-level cumulative `refund_amount`; `refunds[]` items use `refund_amount` plus `refund_key` and/or provider refund IDs.
+- Finding: prior code incorrectly read per-event `amount` and hashed the entire JSON object. Midtrans may later enrich the same refund object with `bank_confirmed_at` and `refund_method`, which changes the payload but not the refund identity.
+- Acceptance: parse per-event `refund_amount`; stable key preference `refund_key`, `refund_chargeback_uuid`, `refund_chargeback_id`; enrichment does not change identity; reject duplicate/missing IDs, invalid amounts, cumulative/event sum mismatch and status/total mismatch; stale lower totals do not reduce local totals or advance reconciliation timestamp; focused tests cover documented and malformed payloads.
+- Implementation: extracted parser to `app/payment/refunds.ts`; reconciliation uses provider identity for SHA-256 deduplication, verifies per-event sum against cumulative total, and does not mark stale lower snapshots as newly reconciled. Added Node unit tests bundling the actual TypeScript parser through esbuild.
+- Validation: implementation committed; exact-SHA CI pending. No live Midtrans sandbox request was sent.
+- Production safety: candidate branch only. Inspected `.github/workflows/ci.yml` (push all branches, pull_request, workflow_dispatch; `npm ci` and `npm run quality:all`; no deployment job), package scripts and `wrangler.jsonc` (production and staging D1 bindings). No Wrangler, preview, D1 migration, production access, Midtrans refund call, deployment, release, PR, merge, or main operation.
+- After: payload compatibility implementation complete; CI validation pending.
+- Roadmap delta: NB-GO-021 IMPLEMENTED / VALIDATION PENDING.
+- Next: inspect exact-SHA CI and repair failures without changing acceptance criteria.
