@@ -345,6 +345,7 @@ test("production notification route returns retryable 500 for unsupported charge
   const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   const previousFetch = globalThis.fetch;
   const previousDb = globalThis.__NAWASENA_TEST_D1;
+  const previousConsoleError = console.error;
   try {
     process.env.MIDTRANS_MERCHANT_ID = "G123456789";
     process.env.MIDTRANS_CLIENT_KEY = "SB-Mid-client-integration";
@@ -539,7 +540,6 @@ test("production notification route returns 503 for transient Midtrans rate limi
       });
     };
     const capturedLogs = [];
-    const previousConsoleError = console.error;
     console.error = (...args) => capturedLogs.push(args.map((value) => typeof value === "string" ? value : JSON.stringify(value)).join(" "));
     
     const response = await notificationPost(new Request("https://nawasena.test/api/payment/notification", {
