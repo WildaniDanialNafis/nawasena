@@ -889,3 +889,12 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Workflow instrumentation commit: `1ad83692230b5c83151b14a437c80f9d5e3aee15331ce0ddab4be3c2f27121c0`.
 - Validation: pending a fresh exact-SHA CI run and artifact retrieval. This is instrumentation only; no runtime application code changed.
 - Next: download the artifact from the new CI run and perform source/bundle-level dependency and import-reachability analysis. Then proceed to clean D1 migration validation.
+
+### NB-GO-040 — Addendum: koreksi pengunggahan direktori tersembunyi
+- Run #147 (53137190342) pada SHA 4552ca42b6e7a7124617707cdf434139667d2eec10090e77c3aa36a5f5c86347 berhasil melewati quality:all, termasuk Next.js dan OpenNext build. Log OpenNext menyatakan Worker tersimpan di .open-next/worker.js.
+- Langkah upload gagal karena .open-next/ adalah direktori tersembunyi dan actions/upload-artifact secara default tidak menyertakan hidden files. Log menyatakan tidak ada file ditemukan. Karena itu tidak ada artifact yang dihasilkan dan audit bundle belum dapat dimulai.
+- Perbaikan: set include-hidden-files: true pada langkah upload. Tidak mengubah source aplikasi, acceptance criteria, atau hasil build.
+- Perbaikan workflow commit: d32cf5344b096894a269440de1413b78d4ba4247e147a48b29be0450816315cc.
+- Validasi perbaikan: menunggu CI baru; artifact harus benar-benar muncul pada API artifacts sebelum dianggap berhasil.
+- Catatan white-box: output Next.js mencantumkan /api/verify sebagai static route (○), sementara source handler tetap memuat dynamic import @/lib/db. Klasifikasi route pada build log tidak cukup untuk menyimpulkan handler tidak ada di Worker; harus diverifikasi pada output OpenNext.
+- Tidak ada preview, deploy, operasi D1 remote, PR, merge, atau perubahan main.
