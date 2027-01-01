@@ -741,3 +741,10 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Roadmap delta: webhook duplicate-delivery behavior and sensitive logging move from audit findings to executable regression coverage; completion depends on exact-SHA CI.
 - Production safety: no live Midtrans request, credentials read, production D1, remote migration, Wrangler command, preview, deploy, release, PR, merge, or main-branch operation.
 - Next: inspect the exact final SHA Actions run, all jobs and steps, and repair any evidence-backed failures without relaxing these criteria.
+
+
+### NB-GO-038 — Test harness cleanup addendum
+- Date: 2027-01-01
+- Change: scoped the console-error restoration reference to the transient-webhook logging test that captures it; removed an accidental unused binding from the adjacent chargeback test. This is test-harness hygiene only and does not alter runtime behavior or acceptance criteria.
+- Validation: exact final-SHA GitHub Actions remains required; no local test command was executed.
+- Safety: no production resource, provider, deployment, or main-branch operation.
