@@ -11,11 +11,12 @@ The current reconciliation mapper deliberately rejects unsupported states before
 
 ## Provider evidence and limitation
 
-The official Midtrans Transaction Status Cycle documents the two chargeback statuses and their lifecycle. The official Get Status response reference documents refund-specific details (`refund_amount` and a `refunds[]` array with one object per refund attempt). The reviewed documentation does not specify a corresponding chargeback amount, stable chargeback event identifier, chargeback event-history array, reversal semantics, or a complete chargeback payload contract.
+The official Midtrans Transaction Status reference documents `partial_chargeback` progressing to `chargeback`, and states chargeback applies to card transactions. The Get Status reference documents refund-specific details (`refund_amount`, `refunds[]`, and refund fields including `refund_chargeback_id` / `refund_chargeback_uuid` in refund objects). Those refund-context fields are not a documented chargeback event contract. The reviewed Get Status response schema does not specify a separate chargeback amount, chargeback event-history array, reversal/representment outcome fields, or stable chargeback event identity.
 
 References:
-- https://docs.midtrans.com/docs/transaction-status-cycle
-- https://docs.midtrans.com/docs/get-status-api-requests
+- https://docs.midtrans.com/reference/transaction-status
+- https://docs.midtrans.com/reference/get-transaction-status
+- https://docs.midtrans.com/docs/what-is-chargeback
 - https://docs.midtrans.com/docs/https-notification-webhooks
 
 ## Decision
@@ -26,7 +27,8 @@ References:
 4. Continue rejecting chargeback statuses before the payment/refund D1 batch. Preserve existing payment, booking, refund amount, and refund timestamps.
 5. Keep booking cancellation blocked while paid/partially-refunded funds remain unresolved. Chargeback handling must not silently release inventory or imply that funds were refunded.
 6. Treat the current result as a reconciliation exception requiring manual provider-dashboard review; do not acknowledge it as successfully reconciled.
-7. Do not add a chargeback ledger table until Midtrans supplies a documented or account-confirmed contract for stable event identity, amount/currency, event ordering, partial-to-full progression, reversals/disputes, and authoritative retrieval.
+7. Midtrans describes chargeback as a cardholder-initiated dispute and gives a general evidence response window usually within 7 calendar days. Treat the case-specific deadline in MAP/acquirer communication as authoritative; preserve invoice, proof of service, customer details and correspondence where relevant.
+8. Do not add a chargeback ledger table until Midtrans supplies a documented or account-confirmed contract for stable event identity, amount/currency, event ordering, partial-to-full progression, reversals/disputes, and authoritative retrieval.
 
 ## Required contract before ledger implementation
 
@@ -48,6 +50,10 @@ Obtain an official Midtrans specification or written account-specific confirmati
 - Booking and admin reporting semantics tested against ephemeral D1.
 - Production reconciliation must use the same functions exercised by integration tests.
 - Exact-SHA GitHub Actions must pass; no live payment/refund/chargeback action or production D1 in validation.
+
+## Operational preparation
+
+A separate runbook is maintained at `docs/CHARGEBACK-OPERATIONS.md`. It covers manual verification, evidence preservation/submission, deadline handling, and the Nawasena safety boundary while automated chargeback reconciliation remains fail-closed.
 
 ## Safety boundary
 
