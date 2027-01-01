@@ -14,7 +14,7 @@ bash JALANKAN-NAWASENA.sh
 
 Launcher aplikasi biasa menyiapkan konfigurasi lokal, database demo `hotel_booking`, akun Super Admin, dependensi, quality gate, dan menjalankan Next.js development bersama ngrok. Persyaratan meliputi Node.js 22+, npm, Python 3, MySQL 8, akses `sudo mysql`, `curl`, dan ngrok yang telah diautentikasi. Instalasi pertama memerlukan akses npm registry.
 
-Repository ini tidak menyertakan `.env` maupun kredensial Midtrans. Salin `.env.example` menjadi `.env`, lalu isi nilai lokal secara privat. Jangan commit atau membagikan `.env`. Nama variabel server key adalah `MIDTRANS_SERVER_KEY`; jangan mencetak nilainya di log. Kedua flag Production wajib `false` saat memakai Sandbox.
+Repository ini tidak menyertakan `.env` maupun kredensial Midtrans. Salin `.env.example` menjadi `.env`, lalu isi nilai lokal secara privat. Jangan commit atau membagikan `.env`. Gunakan `MIDTRANS_SERVER_KEY` untuk autentikasi API dan `MIDTRANS_SIGNATURE_SECRET_KEY` untuk verifikasi webhook. Jika Signature Secret Key belum diisi, aplikasi memakai `MIDTRANS_SERVER_KEY` sebagai fallback kompatibilitas akun lama. Setelah key dirotasi/dipisah di Dashboard Midtrans, isi variabel Signature Secret Key secara terpisah. Jangan mencetak nilai key di log. Kedua flag Production wajib `false` saat memakai Sandbox.
 
 ## 2. Jalankan suite eksperimen skripsi (terpisah dari aplikasi demo)
 
