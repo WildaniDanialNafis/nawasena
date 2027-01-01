@@ -664,3 +664,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: design/documentation-only change; exact-SHA CI not required for runtime claims because no runtime or schema code changed. This is not a chargeback ledger implementation and does not establish production chargeback readiness.
 - Safety: no production D1, migration, live Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
 - Blocking dependency for ledger implementation: obtain the documented or account-confirmed Midtrans chargeback event contract listed in docs/CHARGEBACK-LIFECYCLE.md.
+
+
+### NB-GO-035 — Chargeback operational preparation addendum
+- Date: 2027-01-01
+- Parent: ed2ee4e93323c212b64c3d6ce873ad80c27969eed63d71cb9ac7abfbdd05bf20
+- Additional official provider evidence: Midtrans Get Transaction Status documents refund fields (including `refund_amount`, `refunds[]`, and refund identifiers within refund objects), but no separate chargeback event history or amount contract in the reviewed response schema. The transaction status reference says `partial_chargeback` may progress to `chargeback` and chargeback applies to card payments. Midtrans describes chargeback as a cardholder dispute and gives a general evidence response window usually within 7 calendar days; the case-specific dashboard/acquirer deadline must take precedence.
+- Documentation updates: refined `docs/CHARGEBACK-LIFECYCLE.md` with this API evidence and created `docs/CHARGEBACK-OPERATIONS.md` with manual verification, evidence preservation/submission, deadline tracking, privacy handling, notification-delivery notes, and explicit no-auto-refund/no-auto-cancellation rules.
+- Acceptance criteria unchanged: no invented chargeback event identity/amount; no reuse of refund ledger; no financial projection or booking mutation from unsupported chargeback status; future ledger must have provider-confirmed schema and production-code ephemeral-D1 tests.
+- Validation: documentation-only changes; no runtime code/schema change and no local command executed. Exact-SHA Actions is inspected separately; documentation review is not runtime validation.
+- Safety: no merchant credentials, live Midtrans transaction, production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
+- Remaining dependency: merchant-specific Midtrans chargeback payload/case contract and an approved internal case-management destination/retention policy.
