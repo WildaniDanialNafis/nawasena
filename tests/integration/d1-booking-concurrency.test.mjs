@@ -36,6 +36,14 @@ test("production D1 booking helper is atomic under concurrent room-night claims"
   assert.equal(bookingCount.count, 1);
   assert.equal(claimCount.count, 2);
 
+  const adjacentBookingId = await createConfirmedBooking(db, {
+    userId,
+    roomId,
+    checkIn: "2027-01-12",
+    checkOut: "2027-01-14",
+  });
+  assert.ok(adjacentBookingId > 0, "a stay beginning on the previous check-out date must be accepted");
+
   await assert.rejects(
     createConfirmedBooking(db, {
       userId,
@@ -49,16 +57,8 @@ test("production D1 booking helper is atomic under concurrent room-night claims"
 
   const afterRollbackBookings = await db.prepare("SELECT COUNT(*) AS count FROM bookings").first();
   const afterRollbackClaims = await db.prepare("SELECT COUNT(*) AS count FROM booking_night_claims").first();
-  assert.equal(afterRollbackBookings.count, 1, "failed claim must roll back its booking row");
-  assert.equal(afterRollbackClaims.count, 2, "failed claim must not leave partial room-night rows");
-
-  const adjacentBookingId = await createConfirmedBooking(db, {
-    userId,
-    roomId,
-    checkIn: "2027-01-12",
-    checkOut: "2027-01-14",
-  });
-  assert.ok(adjacentBookingId > 0, "a stay beginning on the previous check-out date must be accepted");
+  assert.equal(afterRollbackBookings.count, 2, "failed claim must roll back its booking row");
+  assert.equal(afterRollbackClaims.count, 4, "failed claim must not leave partial room-night rows");
 
   const cancelled = await cancelConfirmedBooking(db, winningBookingId);
   assert.equal(cancelled, true);

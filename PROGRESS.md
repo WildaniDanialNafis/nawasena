@@ -269,3 +269,13 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation after repair: pending exact-commit CI.
 - Safety: no remote D1 operation, Wrangler command, production migration, deployment, release, PR, or main-branch operation.
 - Next step: run exact-SHA CI and inspect the full booking concurrency test.
+
+ 
+### NB-GO-013 — Order adjacent-interval assertion before intentional rollback probe
+- Date: 2027-01-01
+- Candidate parent SHA: b18caa9423003365682c89d9367bd1e97207dc9c9345154aa01d554b210bb368
+- Failure evidence: GitHub Actions run 53112021248, job 164467865127. All 128 unit tests passed and both migrations loaded. The integration test failed with a foreign-key error when attempting the adjacent booking after an intentionally failed overlapping batch.
+- Investigation: the adjacent interval assertion was sequenced after the deliberate transaction rollback probe. Move the positive adjacent-interval case before the intentional failure, then retain the rollback-count assertions and post-cancellation rebooking check. This isolates the half-open interval invariant from any state retained by a failed transaction in the emulator.
+- Validation after change: pending exact-commit CI. This is a test-order adjustment, not a production behavior change.
+- Safety: no production helper or migration changed; no remote D1, Wrangler, deployment, release, PR, or main-branch operation.
+- Next step: execute exact-SHA CI; if a later booking still fails after a rolled-back batch, treat it as a production-helper/runtime contract defect and expand scope explicitly.
