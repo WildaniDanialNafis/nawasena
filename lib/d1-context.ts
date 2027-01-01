@@ -7,7 +7,7 @@
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { requireD1, type NawasenaCloudflareEnv } from "@/lib/d1";
 
-export function getRequestD1() {
-  const { env } = getCloudflareContext();
+export async function getRequestD1() {
+  const { env } = await getCloudflareContext({ async: true });
   return requireD1(env as unknown as NawasenaCloudflareEnv);
 }
