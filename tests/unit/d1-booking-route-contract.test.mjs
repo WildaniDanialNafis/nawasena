@@ -22,10 +22,11 @@ test("booking endpoint uses request-scoped D1 and preserves the three experiment
 test("S2 booking writes are guarded by atomic room-night claims", async () => {
   const source = await read("app/api/booking/route.ts");
   const helper = await read("lib/d1-booking.ts");
+  const migration = await read("db/d1/migrations/0002_booking_night_claims.sql");
   assert.match(source, /createConfirmedBooking\(db/);
   assert.match(helper, /d1Batch\(db, buildConfirmedBookingStatements/);
   assert.match(helper, /booking_night_claims/);
-  assert.match(helper, /PRIMARY KEY \(room_id, stay_date\)/);
+  assert.match(migration, /PRIMARY KEY \(room_id, stay_date\)/);
 });
 
 test("booking endpoint keeps half-open conflict semantics and input validation", async () => {
