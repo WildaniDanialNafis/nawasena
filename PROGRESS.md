@@ -614,3 +614,30 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Production safety: CI configuration and delegated quality:all scripts inspected. CI runs lint, typecheck, unit tests, isolated Miniflare D1 integration, static/research checks, Next.js build, and OpenNext build. It does not invoke cf:preview; wrangler.jsonc contains a production D1 binding, so no Wrangler command is run. No live provider, production D1, remote migration, preview, deploy, release, PR, merge, or main-branch operation.
 - Roadmap delta: provider-status fail-closed behavior IMPLEMENTED / exact-SHA CI VALIDATION PENDING; explicit business handling for chargebacks remains an open follow-up because the current payment-state model has no chargeback state.
 - Next: inspect exact-SHA CI and every job step; then decide a separate chargeback lifecycle model without conflating chargeback with refund.
+
+
+### NB-GO-034 — Midtrans webhook retry recovery and chargeback boundary
+- Date: 2027-01-01
+- Parent SHA: 2fc4e99ba235794d87314b14b89ec3da2fc208ecd4949ff7f99a5e4fdf4c8173
+- Objective: make webhook delivery recoverable when the authoritative Midtrans Get Status lookup is temporarily unavailable, while keeping unsupported chargeback states fail-closed.
+- Audit evidence:
+  - Midtrans official HTTP Notification documentation says 2xx stops retries, 500 is retried once, and 503 is retried four times; it also directs merchants to use Get Status for authoritative state and delayed/out-of-order notifications.
+  - Midtrans Transaction Status Cycle documents chargeback and partial_chargeback as states after settlement; partial_chargeback can progress to chargeback.
+  - Current local payment_transactions.status CHECK constraint allows only pending, paid, cancelled, expired, failed, refunded, and partially_refunded. The existing refund event ledger records refund evidence only, so chargebacks cannot safely be coerced into refund amounts or refund states.
+- Acceptance criteria fixed before validation:
+  1. Network errors/timeouts while calling Get Status, provider HTTP 408/425/429/5xx, and invalid provider JSON are classified as retryable upstream failures.
+  2. The webhook route returns HTTP 503 for retryable upstream failures so Midtrans performs its documented retry schedule; non-transient provider errors remain HTTP 500 rather than being falsely acknowledged.
+  3. The webhook continues verifying signature, merchant, order, and gross amount, then fetches authoritative Get Status; callback transaction_status is never used as the payment projection source.
+  4. Repeated notifications remain safe through authoritative re-fetch plus the existing idempotent D1 refund event key and atomic reconciliation batch.
+  5. Both chargeback and partial_chargeback remain rejected before D1 writes; do not introduce a financial state/ledger migration until chargeback amount, event identity, reversal, booking/refund and admin reconciliation semantics are specified.
+  6. Unit tests execute the production retry classification helper; D1 integration tests exercise the production reconciliation function for both chargeback statuses; exact-SHA GitHub Actions is the accepted validation evidence.
+  7. No live Midtrans request, production D1, remote migration, Wrangler preview/deploy, or deployment.
+- Implementation:
+  - Added app/payment/notification/retry-policy.ts for explicit transient HTTP classification.
+  - MidtransStatusApiError now carries a retryable flag. Network/timeouts and malformed Get Status JSON are surfaced as retryable 503-class failures; provider 408/425/429/5xx are also retryable.
+  - Webhook route now responds 503 for retryable Get Status failures, allowing Midtrans retries; other processing failures remain 500 and invalid signature/merchant/amount remain rejected.
+  - Extended the isolated D1 integration test to reject partial_chargeback as well as chargeback without ledger mutation; added executable unit tests for retry classification and route contract.
+- Validation: exact-SHA GitHub Actions pending. No local execution or live provider request.
+- Production safety: no credentials read, live Midtrans request, production D1, remote migration, Wrangler command, preview, deploy, release, PR, merge, or main-branch operation.
+- Roadmap delta: transient webhook recovery IMPLEMENTED / CI VALIDATION PENDING; chargeback financial lifecycle remains NOT IMPLEMENTED by design pending explicit ledger and business semantics.
+- Next: validate exact SHA and inspect all job steps; then design chargeback event ledger separately from refunds, including amount, idempotency identity, settlement reversal and admin/reservation consequences.

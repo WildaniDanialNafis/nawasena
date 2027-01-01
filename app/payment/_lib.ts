@@ -2,6 +2,7 @@ import { d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
 import { reconcileMidtransPayment } from "./reconciliation";
 import { resolveSignatureSecretKey } from "./signature";
+import { isRetryableMidtransStatusCode } from "./notification/retry-policy";
 export { verifyNotificationSignature } from "./signature";
 
 export type PaymentState =
@@ -42,11 +43,13 @@ export type MidtransConfig = {
 
 export class MidtransStatusApiError extends Error {
   readonly statusCode: number;
+  readonly retryable: boolean;
 
   constructor(statusCode: number, message: string) {
     super(message);
     this.name = "MidtransStatusApiError";
     this.statusCode = statusCode;
+    this.retryable = isRetryableMidtransStatusCode(statusCode);
   }
 }
 
@@ -216,18 +219,24 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   if (!local) throw new Error("Transaksi pembayaran tidak ditemukan.");
 
   const apiHost = "https://api.sandbox.midtrans.com";
-  const response = await fetch(
-    `${apiHost}/v2/${encodeURIComponent(orderId)}/status`,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Basic ${Buffer.from(`${config.serverKey}:`).toString("base64")}`,
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(orderId)}/status`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Basic ${Buffer.from(`${config.serverKey}:`).toString("base64")}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(12_000),
       },
-      cache: "no-store",
-      signal: AbortSignal.timeout(12_000),
-    },
-  );
+    );
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "network failure";
+    throw new MidtransStatusApiError(503, `Midtrans Get Status tidak dapat dijangkau: ${detail}`);
+  }
   if (!response.ok) {
     const body = await response.text().catch(() => "");
     throw new MidtransStatusApiError(
@@ -236,7 +245,12 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
     );
   }
 
-  const providerStatus = await response.json() as MidtransStatusResponse;
+  let providerStatus: MidtransStatusResponse;
+  try {
+    providerStatus = await response.json() as MidtransStatusResponse;
+  } catch {
+    throw new MidtransStatusApiError(503, "Respons Midtrans Get Status bukan JSON yang valid.");
+  }
   const db = await getRequestD1();
   return reconcileMidtransPayment(db, orderId, local, providerStatus, config.merchantId);
 }

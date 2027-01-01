@@ -3,6 +3,7 @@ import {
   findPaymentByOrderId,
   getMidtransConfig,
   isPaymentTableMissing,
+  MidtransStatusApiError,
   syncPaymentWithMidtrans,
   verifyNotificationSignature,
 } from "../_lib";
@@ -49,6 +50,10 @@ export async function POST(request: Request) {
   } catch (error) {
     if (isPaymentTableMissing(error)) {
       return NextResponse.json({ success: false, message: "Payment table is not initialized." }, { status: 503 });
+    }
+    if (error instanceof MidtransStatusApiError && error.retryable) {
+      console.error("POST /payment/notification upstream status lookup failed:", error);
+      return NextResponse.json({ success: false, message: "Payment provider is temporarily unavailable; retry notification." }, { status: 503 });
     }
     console.error("POST /payment/notification failed:", error);
     return NextResponse.json({ success: false, message: "Notification could not be processed." }, { status: 500 });

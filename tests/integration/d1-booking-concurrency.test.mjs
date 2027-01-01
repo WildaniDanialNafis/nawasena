@@ -286,6 +286,10 @@ test("unsupported Midtrans statuses fail closed without mutating the payment led
     /Status transaksi Midtrans tidak didukung: chargeback/,
   );
   await assert.rejects(
+    reconcileMidtransPayment(db, orderId, local, { ...base, transaction_status: "partial_chargeback" }, "G123456789"),
+    /Status transaksi Midtrans tidak didukung: partial_chargeback/,
+  );
+  await assert.rejects(
     reconcileMidtransPayment(db, orderId, local, { ...base, transaction_status: "future_status" }, "G123456789"),
     /Status transaksi Midtrans tidak didukung: future_status/,
   );
