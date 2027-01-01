@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import DataTable, { type DataTableColumn, type DataTableFilter } from "../data-table";
 
@@ -37,7 +38,7 @@ export default function AdminAuditPage() {
     const controller = new AbortController();
     void fetch("/api/admin/audit", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Faudit"); return; }
         if (response.status === 403) { window.location.replace("/admin"); return; }
         if (!response.ok || !result.success || !Array.isArray(result.events)) throw new Error(result.message || "Audit log belum tersedia.");

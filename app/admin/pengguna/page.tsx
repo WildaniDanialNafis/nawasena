@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useEffect, useMemo, useState } from "react";
 import DataTable, { type DataTableColumn, type DataTableFilter } from "../data-table";
 import { Icon } from "../../components/site-brand";
@@ -16,7 +17,7 @@ export default function AdminUsersPage() {
     const controller = new AbortController();
     void fetch("/api/admin/users", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fpengguna"); return; }
         if (response.status === 403) { window.location.replace("/admin"); return; }
         if (!response.ok || !result.success || !Array.isArray(result.users)) throw new Error(result.message || "Daftar pengguna belum dapat dimuat.");

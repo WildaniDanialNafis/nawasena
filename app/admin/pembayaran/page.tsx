@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon } from "../../components/site-brand";
@@ -81,7 +82,7 @@ export default function AdminPaymentsPage() {
     const controller = new AbortController();
     void fetch("/api/admin/payments", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fpembayaran"); return; }
         if (response.status === 403) { window.location.replace("/admin"); return; }
         if (!response.ok || !result.success || !Array.isArray(result.payments)) throw new Error(result.message || "Daftar pembayaran belum dapat dimuat.");
@@ -101,7 +102,7 @@ export default function AdminPaymentsPage() {
     setSyncNotice("");
     try {
       const response = await fetch(`/payment?order_id=${encodeURIComponent(orderId)}`, { cache: "no-store" });
-      const result = await response.json() as {
+      const result = await readApiResponse(response) as {
         success?: boolean;
         message?: string;
         payment?: { status?: string; provider_status?: string | null };

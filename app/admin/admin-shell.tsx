@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -35,7 +36,7 @@ export default function AdminShell({ children }: Props) {
           window.location.replace(`/login?next=${encodeURIComponent(next)}`);
           return;
         }
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok || !result.success || !result.admin) throw new Error(result.message || "Sesi admin belum dapat diverifikasi.");
         const identity = result.admin as AdminClientIdentity;
         if (!Array.isArray(identity.permissions) || identity.permissions.length === 0) throw new Error("Akun tidak memiliki izin akses aktif.");

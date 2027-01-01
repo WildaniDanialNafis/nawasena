@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "../../components/site-brand";
@@ -45,7 +46,7 @@ export default function AdminFeedbackPage() {
     const controller = new AbortController();
     void fetch("/api/admin/feedback", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Ffeedback"); return; }
         if (response.status === 403) { window.location.replace("/admin"); return; }
         if (!response.ok || !result.success || !Array.isArray(result.feedbacks)) throw new Error(result.message || "Daftar feedback belum dapat dimuat.");
@@ -67,7 +68,7 @@ export default function AdminFeedbackPage() {
     setSavingId(row.id); setError("");
     try {
       const response = await fetch("/api/admin/feedback", { method: "PATCH", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ id: row.id, response: responseText }) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Ffeedback"); return; }
       if (!response.ok || !result.success) throw new Error(result.message || "Balasan belum berhasil disimpan.");
       notify(result.message || "Balasan berhasil disimpan.", "success");

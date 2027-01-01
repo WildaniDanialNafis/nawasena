@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import DataTable, { type DataTableBulkAction, type DataTableColumn, type DataTableFilter } from "../data-table";
 import { Icon } from "../../components/site-brand";
@@ -39,10 +40,10 @@ export default function AdminAccessPage() {
         fetch("/api/admin/access", { cache: "no-store", signal }),
         fetch("/api/admin/roles", { cache: "no-store", signal }),
       ]);
-      const access = await accessResponse.json();
+      const access = await readApiResponse(accessResponse);
       if (accessResponse.status === 401 || rolesResponse.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fakses"); return; }
       if (accessResponse.status === 403 && rolesResponse.status === 403) { window.location.replace("/admin"); return; }
-      const roleResult = await rolesResponse.json();
+      const roleResult = await readApiResponse(rolesResponse);
       if (!accessResponse.ok || !access.success) throw new Error(access.message || "Daftar akun belum dapat dimuat.");
       if (!rolesResponse.ok || !roleResult.success) throw new Error(roleResult.message || "Katalog role dan permission belum dapat dimuat.");
       const roles = roleResult.roles as Role[];
@@ -66,7 +67,7 @@ export default function AdminAccessPage() {
     setSaving(true); setError("");
     try {
       const response = await fetch("/api/admin/access", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify(payload) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fakses"); return false; }
       if (!response.ok || !result.success) throw new Error(result.message || "Perubahan akses belum berhasil disimpan.");
       notify(successMessage || result.message || "Perubahan berhasil disimpan.", "success");
@@ -119,7 +120,7 @@ export default function AdminAccessPage() {
     setSaving(true); setError("");
     try {
       const response = await fetch("/api/admin/roles", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify(payload) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fakses"); return; }
       if (!response.ok || !result.success) throw new Error(result.message || "Role belum berhasil disimpan.");
       notify(result.message || "Role berhasil disimpan.", "success");
@@ -139,7 +140,7 @@ export default function AdminAccessPage() {
     setSaving(true); setError("");
     try {
       const response = await fetch("/api/admin/roles", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ action: "bulk_status", ids: roles.map((role) => role.id), status }) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok || !result.success) throw new Error(result.message || "Perubahan status role gagal.");
       notify(result.message || `${roles.length} role berhasil diperbarui.`, "success"); setRetry((value) => value + 1); return true;
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Perubahan status role gagal."); setRetry((value) => value + 1); return false; }
@@ -151,7 +152,7 @@ export default function AdminAccessPage() {
     setSaving(true); setError("");
     try {
       const response = await fetch("/api/admin/roles", { method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ action: "update", id: matrixRole.id, permission_codes: [...new Set(permissionCodes)] }) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fakses"); return false; }
       if (!response.ok || !result.success) throw new Error(result.message || "Permission role gagal diperbarui.");
       notify(result.message || "Permission role diperbarui.", "success"); setRetry((value) => value + 1); return true;

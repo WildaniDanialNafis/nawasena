@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -40,7 +41,7 @@ export default function LoginPage() {
         cache: "no-store",
         body: JSON.stringify({ email, password }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok || !result.success) throw new Error(result.message || "Proses masuk belum berhasil.");
       const nextPath = safeNextPath(new URLSearchParams(window.location.search).get("next"));
       const destination = nextPath === "/admin" && typeof result.admin?.default_route === "string" ? result.admin.default_route : nextPath;

@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BrandMark, Icon } from "../components/site-brand";
@@ -85,7 +86,7 @@ export default function ResearchDashboardPage() {
           window.location.replace(`/login?next=${encodeURIComponent("/panel-penelitian")}`);
           return null;
         }
-        const authResult = await authResponse.json();
+        const authResult = await readApiResponse(authResponse);
         if (!authResponse.ok || !authResult.success || !authResult.admin) throw new Error(authResult.message || "Sesi belum dapat diverifikasi.");
         const permissions = authResult.admin.permissions as unknown;
         if (!Array.isArray(permissions) || !permissions.includes("research.view")) {
@@ -96,7 +97,7 @@ export default function ResearchDashboardPage() {
       })
       .then(async (response) => {
         if (!response) return;
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok || !result.success || !result.verification || !Array.isArray(result.rooms) || !Array.isArray(result.reservations)) {
           throw new Error(result.message || "Data penelitian gagal dimuat.");
         }

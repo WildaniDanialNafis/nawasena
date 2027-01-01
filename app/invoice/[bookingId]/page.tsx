@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { BrandMark, Icon } from "../../components/site-brand";
@@ -70,7 +71,7 @@ export default function InvoicePage({ params }: { params: Promise<{ bookingId: s
     const controller = new AbortController();
     void fetch(`/api/invoices/${encodeURIComponent(bookingId)}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (response.status === 401) {
           window.location.replace(`/login?next=${encodeURIComponent(`/invoice/${bookingId}`)}`);
           return;

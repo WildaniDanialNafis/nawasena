@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { BrandMark, Icon } from "../components/site-brand";
@@ -157,7 +158,7 @@ export default function ReservationsPage() {
     const controller = new AbortController();
     void fetch("/api/bookings", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok || !result.success || !Array.isArray(result.reservations)) {
           throw new Error(result.message || "Riwayat belum dapat dimuat.");
         }
@@ -169,7 +170,7 @@ export default function ReservationsPage() {
         if (billableIds.length > 0) {
           void fetch(`/api/feedback?booking_ids=${billableIds.join(",")}`, { cache: "no-store", signal: controller.signal })
             .then(async (feedbackResponse) => {
-              const feedbackResult = await feedbackResponse.json();
+              const feedbackResult = await readApiResponse(feedbackResponse);
               if (feedbackResponse.ok && feedbackResult.success && Array.isArray(feedbackResult.feedbacks) && !controller.signal.aborted) {
                 const mapped: Record<number, GuestFeedback> = {};
                 for (const feedback of feedbackResult.feedbacks as GuestFeedback[]) mapped[feedback.booking_id] = feedback;
@@ -182,7 +183,7 @@ export default function ReservationsPage() {
         if (billableIds.length > 0) {
           void fetch(`/payment?booking_ids=${billableIds.join(",")}`, { cache: "no-store", signal: controller.signal })
             .then(async (paymentResponse) => {
-              const paymentResult = await paymentResponse.json();
+              const paymentResult = await readApiResponse(paymentResponse);
               if (paymentResponse.ok && paymentResult.success && paymentResult.payments) {
                 const mapped: Record<number, PaymentSummary> = {};
                 for (const [id, payment] of Object.entries(paymentResult.payments)) mapped[Number(id)] = payment as PaymentSummary;
@@ -191,7 +192,7 @@ export default function ReservationsPage() {
                 await Promise.all(Object.values(mapped).filter((payment) => payment.status === "pending").slice(0, 10).map(async (payment) => {
                   try {
                     const statusResponse = await fetch(`/payment?order_id=${encodeURIComponent(payment.order_id)}`, { cache: "no-store", signal: controller.signal });
-                    const statusResult = await statusResponse.json();
+                    const statusResult = await readApiResponse(statusResponse);
                     if (statusResponse.ok && statusResult.success && statusResult.payment && !controller.signal.aborted) {
                       setPayments((current) => ({ ...current, [payment.booking_id]: statusResult.payment as PaymentSummary }));
                     }

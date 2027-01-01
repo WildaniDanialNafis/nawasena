@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { type FormEvent, useState } from "react";
 
 export type GuestFeedback = {
@@ -48,7 +49,7 @@ export default function GuestFeedbackPanel({ bookingId, feedback, onSaved }: Pro
         method: "POST", headers: { "content-type": "application/json" }, cache: "no-store",
         body: JSON.stringify({ booking_id: bookingId, rating, category, message }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok || !result.success || !result.feedback) throw new Error(result.message || "Feedback belum berhasil dikirim.");
       onSaved(result.feedback as GuestFeedback);
       setNotice(result.message || "Feedback berhasil dikirim.");

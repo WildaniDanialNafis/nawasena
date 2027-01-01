@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { BrandMark, Icon } from "./components/site-brand";
@@ -271,7 +272,7 @@ export default function Home() {
     const controller = new AbortController();
     void fetch("/api/rooms", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (!response.ok || !result.success || !Array.isArray(result.rooms)) {
           throw new Error("Daftar kamar tidak tersedia.");
         }
@@ -320,7 +321,7 @@ export default function Home() {
         `/api/availability?check_in=${encodeURIComponent(requestedCheckIn)}&check_out=${encodeURIComponent(requestedCheckOut)}`,
         { cache: "no-store" },
       );
-      const result = (await response.json()) as AvailabilityResponse;
+      const result = (await readApiResponse(response)) as AvailabilityResponse;
       if (!response.ok || !result.success) throw new Error(result.message || "Gagal memeriksa ketersediaan kamar.");
       if (searchId !== searchSequenceRef.current) return;
 
@@ -374,7 +375,7 @@ export default function Home() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ room_id: roomId, check_in: checkIn, check_out: checkOut, user_id: 1 }),
       });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (response.status === 201 && result.success) {
         const bookingId = Number(result.booking_id);
         if (mode === "s2" && Number.isSafeInteger(bookingId) && bookingId >= 51) rememberSandboxEligibleBooking(bookingId);

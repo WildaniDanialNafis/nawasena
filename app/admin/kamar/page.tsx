@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import DataTable, { type DataTableBulkAction, type DataTableColumn, type DataTableFilter } from "../data-table";
 import { Icon } from "../../components/site-brand";
@@ -27,13 +28,13 @@ export default function AdminRoomsPage() {
     try {
       const authResponse = await fetch("/api/auth/me", { cache: "no-store", signal });
       if (authResponse.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fkamar"); return; }
-      const auth = await authResponse.json();
+      const auth = await readApiResponse(authResponse);
       if (!authResponse.ok || !auth.success || !auth.admin) throw new Error(auth.message || "Sesi tidak valid.");
       const access = Array.isArray(auth.admin.permissions) ? auth.admin.permissions as string[] : [];
       if (!access.includes("rooms.view")) { window.location.replace("/admin"); return; }
       setPermissions(access);
       const response = await fetch("/api/admin/rooms", { cache: "no-store", signal });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok || !result.success || !Array.isArray(result.rooms)) throw new Error(result.message || "Daftar kamar gagal dimuat.");
       setRooms(result.rooms as Room[]);
     } catch (cause) {
@@ -59,7 +60,7 @@ export default function AdminRoomsPage() {
     const payload = { name: form.name.trim(), type: form.type.trim(), capacity: Number(form.capacity), status: form.status };
     try {
       const response = await fetch("/api/admin/rooms", { method: editing === null ? "POST" : "PATCH", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify(editing === null ? payload : { id: editing, ...payload }) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Fkamar"); return; }
       if (!response.ok || !result.success) throw new Error(result.message || "Perubahan belum tersimpan.");
       const successMessage = editing === null ? "Kamar baru berhasil ditambahkan." : "Informasi kamar berhasil diperbarui.";
@@ -83,7 +84,7 @@ export default function AdminRoomsPage() {
     setError(""); setNotice("");
     try {
       const response = await fetch("/api/admin/rooms", { method: "PATCH", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ ids: selected.map((room) => room.id), status }) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (!response.ok || !result.success) throw new Error(result.message || "Perubahan massal kamar gagal.");
       setNotice(`${selected.length} kamar berhasil diperbarui menjadi ${statusName[status].toLowerCase()}.`);
       setRetry((value) => value + 1);

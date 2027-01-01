@@ -1,5 +1,6 @@
 "use client";
 
+import { readApiResponse } from "@/lib/client-api-response";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import DataTable, { type DataTableBulkAction, type DataTableColumn, type DataTableFilter } from "../data-table";
 import { Icon } from "../../components/site-brand";
@@ -63,7 +64,7 @@ export default function AdminReservationsPage() {
     const controller = new AbortController();
     void fetch("/api/admin/reservations", { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
-        const result = await response.json();
+        const result = await readApiResponse(response);
         if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Freservasi"); return; }
         if (response.status === 403) { window.location.replace("/admin"); return; }
         if (!response.ok || !result.success || !Array.isArray(result.reservations)) throw new Error(result.message || "Reservasi belum dapat dimuat.");
@@ -100,7 +101,7 @@ export default function AdminReservationsPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch("/api/admin/reservations", { method: "PATCH", headers: { "content-type": "application/json" }, cache: "no-store", body: JSON.stringify({ ids, status: "cancelled", reason }) });
-      const result = await response.json();
+      const result = await readApiResponse(response);
       if (response.status === 401) { window.location.replace("/login?next=%2Fadmin%2Freservasi"); return false; }
       if (!response.ok || !result.success) throw new Error(result.message || "Reservasi belum berhasil dibatalkan.");
       setNotice(result.message || `${ids.length} reservasi dibatalkan.`);
