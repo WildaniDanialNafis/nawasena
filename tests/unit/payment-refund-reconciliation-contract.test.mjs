@@ -27,10 +27,10 @@ test("Midtrans reconciliation validates refund totals and persists deduplicated 
   assert.match(parser, /refund_chargeback_uuid/);
   assert.match(parser, /refund_chargeback_id/);
   assert.match(parser, /item\.refund_amount/);
-  assert.match(source, /INSERT OR IGNORE INTO payment_refund_events/);
-  assert.match(source, /d1Batch\(db, \[\.\.\.eventStatements, paymentUpdate\]\)/);
-  assert.match(source, /refund_amount = CASE/);
-  assert.match(source, /refund_amount IS NOT NULL AND refund_amount > \?/);
+  assert.match(reconciliation, /INSERT OR IGNORE INTO payment_refund_events/);
+  assert.match(reconciliation, /d1Batch\(db, \[\.\.\.eventStatements, paymentUpdate\]\)/);
+  assert.match(reconciliation, /refund_amount = CASE/);
+  assert.match(reconciliation, /refund_amount IS NOT NULL AND refund_amount > \?/);
 });
 
 test("admin payment projection and dashboard expose gross, refunded, and net amounts", async () => {

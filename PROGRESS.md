@@ -511,3 +511,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Change: update the source-contract test to assert the D1 batch, event insert, monotonic refund projection, and stale timestamp guard in the new production module. Acceptance behavior and assertions are unchanged; only the authoritative source path is updated.
 - Validation: exact-SHA CI for the previous candidate is still running; this compatibility correction will be validated on its own exact SHA.
 - Safety: no production D1, Midtrans request, Wrangler, preview, deployment, release, PR, merge, or main-branch operation.
+
+
+### NB-GO-027 — Repair unused reconciliation binding in refund contract test
+- Date: 2027-01-01
+- Parent SHA: 799bf820c8527ae120f6f0f0a9fd8ddefb606df79bd4ea1c0ca7a4912bdd682b
+- Failure evidence: GitHub Actions run 53119946175, job 164492737617, exact SHA 799bf820c8527ae120f6f0f0a9fd8ddefb606df79bd4ea1c0ca7a4912bdd682b; step "Run full source quality gate" failed in ESLint with `tests/unit/payment-refund-reconciliation-contract.test.mjs:21:9` — `reconciliation` assigned but never used.
+- Root cause: prior source-contract path update added a read of `app/payment/reconciliation.ts` but left four D1 assertions pointing at the former `_lib.ts` location.
+- Repair: redirect the four existing atomic-batch, event insert, monotonic amount, and stale timestamp assertions to the already-loaded `reconciliation` source. Assertion coverage and acceptance criteria are preserved.
+- Validation: exact-SHA CI for this repair pending.
+- Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
+- Next: inspect all checks and logs for the exact repair SHA; continue repairing only evidence-backed failures.
