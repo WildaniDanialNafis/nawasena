@@ -652,3 +652,15 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Existing warnings: two React modernization warnings and two unused eslint-disable warnings remain non-fatal; Node.js 20 deprecation warning for setup-node@v4 and Node deprecation warnings remain outside this source fix.
 - Production safety: CI workflow inspected; its only job runs npm ci and quality:all (lint, typecheck, unit tests, isolated D1 integration, static/research checks, Next build, OpenNext build). It does not invoke cf:preview. Wrangler config names the production D1 as the default binding; no Wrangler command, remote D1, migration, live Midtrans request, preview, deploy, release, PR, merge, or main operation was performed.
 - Next: inspect the exact-SHA Actions run and all logs/steps; repair any additional evidence-backed failures without changing acceptance criteria.
+
+
+### NB-GO-035 — Chargeback lifecycle design decision
+- Date: 2027-01-01
+- Parent SHA: db0382e835e1cce25f75d7664014ac7323a85503b9a36ff19c0013bfa6516578
+- Acceptance criteria fixed before implementation: (1) chargeback is never conflated with refund or pending; (2) unsupported chargeback states cause no payment/refund/booking D1 mutation; (3) no invented amount or event identity; (4) any future ledger is separate, idempotent, monotonic, atomic and tested through production reconciliation code on ephemeral D1; (5) exact-SHA Actions is required for code changes; no live Midtrans or production D1 activity.
+- Provider documentation audit: official Transaction Status Cycle documents partial_chargeback progressing to chargeback. Official Get Status docs describe refund_amount and refunds[] details, but the reviewed docs do not specify equivalent chargeback event IDs, chargeback amount fields, event history, reversals, or authoritative retrieval semantics.
+- Decision: preserve the existing fail-closed behavior and document the explicit contract required before a chargeback ledger can safely be implemented. Do not reuse payment_refund_events or infer event identity from mutable payloads. No runtime code or database schema changed.
+- Design artifact: docs/CHARGEBACK-LIFECYCLE.md (separate chargeback ledger requirements, lifecycle constraints, provider contract gaps, acceptance criteria).
+- Validation: design/documentation-only change; exact-SHA CI not required for runtime claims because no runtime or schema code changed. This is not a chargeback ledger implementation and does not establish production chargeback readiness.
+- Safety: no production D1, migration, live Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
+- Blocking dependency for ledger implementation: obtain the documented or account-confirmed Midtrans chargeback event contract listed in docs/CHARGEBACK-LIFECYCLE.md.
