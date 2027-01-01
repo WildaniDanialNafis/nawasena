@@ -1,5 +1,9 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
+export function resolveSignatureSecretKey(configuredSignatureSecretKey: string | undefined, serverKey: string): string {
+  return configuredSignatureSecretKey?.trim() || serverKey;
+}
+
 export function verifyNotificationSignature(
   payload: { order_id?: unknown; status_code?: unknown; gross_amount?: unknown; signature_key?: unknown },
   signatureSecretKey: string,
