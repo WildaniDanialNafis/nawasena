@@ -61,18 +61,18 @@ The migration plan and runtime access contract still describe broad runtime migr
 
 ## Acceptance criteria for the next implementation batch
 
-- [ ] `app/api/admin/research/route.ts` has no `mysql2` or `getPool()` import and uses request-scoped D1.
-- [ ] Existing authentication and `research.view` permission checks are unchanged.
-- [ ] Research dashboard response contract, overlap calculation, consistency calculation, sorting, and sample truncation remain equivalent.
-- [ ] Integration tests exercise the actual route/query code against ephemeral D1.
+- [x] `app/api/admin/research/route.ts` has no `mysql2` or `getPool()` import and uses request-scoped D1.
+- [x] Existing authentication and `research.view` permission checks are unchanged.
+- [x] Research dashboard response contract, overlap calculation, consistency calculation, sorting, and sample truncation are covered by route-level D1 integration tests.
+- [x] Integration tests bundle and exercise the actual route/query code against ephemeral D1.
 - [ ] `app/api/verify/route.ts` is explicitly local-only or moved out of the hosted Worker route tree; hosted execution fails closed.
 - [ ] Local V4 research execution and its MySQL database remain unchanged and reproducible.
-- [ ] No hosted route imports `mysql2` or `lib/db.ts`.
+- [ ] No hosted route imports `mysql2` or `lib/db.ts` (the remaining `/api/verify` research route is still MySQL-backed).
 - [ ] `mysql2` remains installed until research-only scripts and route dependencies are cleanly separated.
 - [ ] Exact-SHA GitHub Actions quality gate passes.
 - [ ] No production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or `main` change is performed in this batch.
 
-## D1 migration readiness checks still outstanding
+## Implementation update — admin research route migrated\n\nThe admin research dashboard now resolves the request-scoped D1 binding and executes its overlap, count, room, and reservation queries through the D1 helpers. The route preserves the existing authentication and `research.view` permission checks, response keys, date formatting, sorting, 200-row reservation cap, and 100-pair sample cap. The new integration suite bundles the actual route and runs it against ephemeral Miniflare D1, including 401/403 authorization checks, empty data, overlapping confirmed bookings, and response-shape assertions.\n\nThe D1 integration quality-gate script now discovers every `tests/integration/*.test.mjs` suite, so the new route test is included in CI. Exact-SHA CI validation is pending.\n\n## D1 migration readiness checks still outstanding
 
 These cannot be established by source inspection or ordinary CI alone:
 
