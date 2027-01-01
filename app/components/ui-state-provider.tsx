@@ -3,7 +3,7 @@
 import {
   createContext,
   useCallback,
-  useContext,
+  use,
   useEffect,
   useRef,
   useState,
@@ -120,7 +120,7 @@ export function UIStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <UIStateContext.Provider value={{ confirm, notify, clearNotice }}>
+    <UIStateContext value={{ confirm, notify, clearNotice }}>
       {children}
       <dialog
         ref={dialogRef}
@@ -158,12 +158,12 @@ export function UIStateProvider({ children }: { children: ReactNode }) {
           <button type="button" onClick={clearNotice} aria-label="Tutup pemberitahuan">×</button>
         </div>
       )}
-    </UIStateContext.Provider>
+    </UIStateContext>
   );
 }
 
 export function useUIState(): UIStateContextValue {
-  const value = useContext(UIStateContext);
+  const value = use(UIStateContext);
   if (!value) throw new Error("useUIState harus digunakan di dalam UIStateProvider.");
   return value;
 }
