@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { d1All, d1Batch, d1First, d1Run } from "@/lib/d1";
+import { d1All, d1Batch, d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
 import { adminHasPermission, getCurrentAdmin } from "@/lib/admin-auth";
 
@@ -61,12 +61,21 @@ export async function POST(request: Request) {
       const codes = [...new Set(raw as string[])];
       const found = codes.length ? await d1All<{ id: number; code: string }>(db, `SELECT id, code FROM permissions WHERE status = 'active' AND code IN (${placeholders(codes.length)})`, codes) : [];
       if (found.length !== codes.length) return json({ success: false, message: "Ada permission yang tidak dikenal atau tidak aktif." }, 400);
-      const insert = await d1Run(db, "INSERT INTO roles (code, name, description, status) VALUES (?, ?, ?, 'active')", [input.code, input.name.trim(), typeof input.description === "string" ? input.description.trim() : ""]);
-      const id = insert.meta.last_row_id;
-      const statements = found.map((p) => db.prepare("INSERT INTO role_permissions (role_id, permission_id) VALUES (?, ?)").bind(id, p.id));
-      statements.push(audit(db, admin.id, "role.created", id, `Role ${input.code} dibuat.`, { code: input.code, permission_count: codes.length }));
-      await d1Batch(db, statements);
-      return json({ success: true, message: `Role ${input.code} berhasil dibuat.`, role_id: id }, 201);
+      const code = input.code;
+      // Resolve the unique role code inside the atomic batch; recheck permission
+      // identity/status at write time. NULL violates role_permissions NOT NULL.
+      const [insert] = await d1Batch(db, [
+        db.prepare("INSERT INTO roles (code, name, description, status) VALUES (?, ?, ?, 'active')")
+          .bind(code, input.name.trim(), typeof input.description === "string" ? input.description.trim() : ""),
+        ...found.map((p) => db.prepare(`INSERT INTO role_permissions (role_id, permission_id)
+          VALUES ((SELECT id FROM roles WHERE code = ?),
+                  (SELECT id FROM permissions WHERE id = ? AND code = ? AND status = 'active'))`)
+          .bind(code, p.id, p.code)),
+        db.prepare(`INSERT INTO audit_logs (actor_user_id, action_code, entity_type, entity_id, summary, metadata)
+          VALUES (?, 'role.created', 'role', (SELECT CAST(id AS TEXT) FROM roles WHERE code = ?), ?, ?)`)
+          .bind(admin.id, code, `Role ${code} dibuat.`.slice(0, 255), JSON.stringify({ code, permission_count: codes.length })),
+      ]);
+      return json({ success: true, message: `Role ${code} berhasil dibuat.`, role_id: insert.meta.last_row_id }, 201);
     }
     if (action === "bulk_status") {
       if (!adminHasPermission(admin, "roles.manage")) return json({ success: false, message: "Permission roles.manage diperlukan." }, 403);
