@@ -38,7 +38,7 @@ export async function applyMigration(db, path) {
  * production booking helper. No Wrangler config, account credentials, or
  * remote D1 binding is read by this harness.
  */
-export async function createD1BookingHarness({ includeAdminDashboard = false, includeAdminAccess = false, includeAdminRoles = false } = {}) {
+export async function createD1BookingHarness({ includeAdminDashboard = false, includeAdminAccess = false, includeAdminRoles = false, includeBookingRoutes = false } = {}) {
   const tempDir = await mkdtemp(join(tmpdir(), "nawasena-d1-booking-"));
   const miniflare = new Miniflare({
     workers: [{
@@ -69,6 +69,7 @@ export async function createD1BookingHarness({ includeAdminDashboard = false, in
     await applyMigration(db, "db/d1/migrations/0004_payment_reservation_lifecycle_integrity.sql");
     await applyMigration(db, "db/d1/migrations/0005_payment_refund_ledger.sql");
     await applyMigration(db, "db/d1/migrations/0006_reconcile_booking_claims_ledger.sql");
+    await applyMigration(db, "db/d1/migrations/0007_limit_booking_duration.sql");
 
     const bundled = await build({
       entryPoints: [resolve(root, "lib/d1-booking.ts")],
@@ -120,9 +121,9 @@ export async function createD1BookingHarness({ includeAdminDashboard = false, in
     const notification = await import(pathToFileURL(notificationPath).href);
 
     // Bundle actual admin routes with only Next.js/auth/request-context adapters stubbed.
-    const bundleAdminRoute = async (route) => {
+    const bundleAdminRoute = async (route, prefix = "admin/") => {
       const bundle = await build({
-        entryPoints: [resolve(root, `app/api/admin/${route}/route.ts`)],
+        entryPoints: [resolve(root, `app/api/${prefix}${route}/route.ts`)],
         bundle: true,
         platform: "node",
         format: "esm",
@@ -155,6 +156,8 @@ export async function createD1BookingHarness({ includeAdminDashboard = false, in
     const usersRoute = includeAdminDashboard ? await bundleAdminRoute("users") : null;
     const accessRoute = includeAdminAccess ? await bundleAdminRoute("access") : null;
     const rolesRoute = includeAdminRoles ? await bundleAdminRoute("roles") : null;
+    const bookingRoute = includeBookingRoutes ? await bundleAdminRoute("booking", "") : null;
+    const availabilityRoute = includeBookingRoutes ? await bundleAdminRoute("availability", "") : null;
 
     const userResult = await db.prepare(
       "INSERT INTO users (name, email, status) VALUES (?, ?, 'active')",
@@ -176,6 +179,8 @@ export async function createD1BookingHarness({ includeAdminDashboard = false, in
       adminUsersGet: usersRoute?.GET,
       adminAccessPost: accessRoute?.POST,
       adminRolesPost: rolesRoute?.POST,
+      bookingPost: bookingRoute?.POST,
+      availabilityGet: availabilityRoute?.GET,
       async dispose() {
         await miniflare.dispose();
         await rm(tempDir, { recursive: true, force: true });

@@ -19,10 +19,12 @@ test("all D1 migrations install cleanly on an empty database with constraints an
       "0004_payment_reservation_lifecycle_integrity",
       "0005_payment_refund_ledger",
       "0006_reconcile_booking_claims_ledger",
+      "0007_limit_booking_duration",
     ],
   );
 
   await applyMigration(db, "db/d1/migrations/0006_reconcile_booking_claims_ledger.sql");
+  await applyMigration(db, "db/d1/migrations/0007_limit_booking_duration.sql");
   const reapplied = await db.prepare(
     "SELECT version, applied_at FROM schema_migrations ORDER BY version",
   ).all();
@@ -45,6 +47,8 @@ test("all D1 migrations install cleanly on an empty database with constraints an
     "trg_bookings_release_claims_on_cancel",
     "trg_bookings_prevent_reactivation",
     "trg_bookings_freeze_claimed_interval",
+    "trg_bookings_limit_duration_insert",
+    "trg_bookings_limit_duration_update",
     "trg_payment_requires_confirmed_booking_insert",
     "trg_payment_paid_requires_confirmed_booking",
     "trg_booking_cancel_requires_refund_resolution",

@@ -1,4 +1,5 @@
 import { d1Batch, d1Statement, type D1Database, type D1PreparedStatement } from "@/lib/d1";
+import { bookingNightCount, isValidIsoDate, MAX_BOOKING_NIGHTS, BOOKING_DURATION_MESSAGE } from "@/lib/booking-validation";
 
 export type ConfirmedBookingInput = {
   userId: number;
@@ -17,6 +18,8 @@ export function bookingStayDates(checkIn: string, checkOut: string): string[] {
     || start.toISOString().slice(0, 10) !== checkIn
     || end.toISOString().slice(0, 10) !== checkOut
     || end <= start) throw new Error("Booking check-out must be a valid date after check-in.");
+  if (!isValidIsoDate(checkIn) || !isValidIsoDate(checkOut)) throw new Error("Booking dates must be valid canonical YYYY-MM-DD dates.");
+  if (bookingNightCount(checkIn, checkOut) > MAX_BOOKING_NIGHTS) throw new Error(BOOKING_DURATION_MESSAGE);
   const dates: string[] = [];
   for (let cursor = start.getTime(); cursor < end.getTime(); cursor += 86_400_000) {
     dates.push(new Date(cursor).toISOString().slice(0, 10));
@@ -43,21 +46,14 @@ export function buildConfirmedBookingStatements(db: D1Database, input: Confirmed
   // Do not rely on connection-local SQLite rowid state across D1 batch
   // statements. Resolve the row inserted by this batch using its full
   // booking identity instead.
-  const placeholders = dates.map(
-    () => "(?, ?, (SELECT id FROM bookings WHERE user_id = ? AND room_id = ? AND check_in = ? AND check_out = ? AND status = 'confirmed' ORDER BY id DESC LIMIT 1))",
-  ).join(", ");
-  const values = dates.flatMap((date) => [
-    input.roomId,
-    date,
-    input.userId,
-    input.roomId,
-    input.checkIn,
-    input.checkOut,
-  ] as const);
+  // One bound JSON array keeps SQL text and parameter count constant even
+  // for the maximum stay (D1 limits bound parameters per statement).
   const claims = d1Statement(
     db,
-    "INSERT INTO booking_night_claims (room_id, stay_date, booking_id) VALUES " + placeholders,
-    values,
+    `INSERT INTO booking_night_claims (room_id, stay_date, booking_id)
+     SELECT ?, value, (SELECT id FROM bookings WHERE user_id = ? AND room_id = ? AND check_in = ? AND check_out = ? AND status = 'confirmed' ORDER BY id DESC LIMIT 1)
+     FROM json_each(?)`,
+    [input.roomId, input.userId, input.roomId, input.checkIn, input.checkOut, JSON.stringify(dates)],
   );
   return [booking, claims];
 }

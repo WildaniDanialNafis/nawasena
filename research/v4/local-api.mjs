@@ -1,4 +1,4 @@
-import { isBookingMode, isValidIsoDate, parseBookingInput } from "../../lib/booking-validation.ts";
+import { isBookingMode, isValidIsoDate, parseBookingInput, bookingNightCount, MAX_BOOKING_NIGHTS, BOOKING_DURATION_MESSAGE } from "../../lib/booking-validation.ts";
 import { readResearchIdentity, RESEARCH_DB } from "./local-db-identity.mjs";
 
 const routes = new Map([
@@ -110,6 +110,9 @@ export function createResearchApi({ pool, verify, wait = delay, raceDelay = Numb
       const checkOut = url.searchParams.get("check_out");
       if (!isValidIsoDate(checkIn) || !isValidIsoDate(checkOut) || checkOut <= checkIn) {
         return error("check_in dan check_out wajib berupa tanggal valid; check_out harus setelah check_in.", 400);
+      }
+      if (bookingNightCount(checkIn, checkOut) > MAX_BOOKING_NIGHTS) {
+        return error(BOOKING_DURATION_MESSAGE, 400);
       }
       const [rooms] = await pool.execute(
         "SELECT r.id, r.name, r.type, r.capacity, r.status FROM rooms r"

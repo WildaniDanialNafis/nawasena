@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { d1All } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
-import { isValidIsoDate } from "@/lib/booking-validation";
+import { isValidIsoDate, bookingNightCount, MAX_BOOKING_NIGHTS, BOOKING_DURATION_MESSAGE } from "@/lib/booking-validation";
 
 type AvailableRoom = { id: number; name: string; type: string; capacity: number; status: string };
 
@@ -11,6 +11,10 @@ export async function GET(request: Request) {
   const checkOut = url.searchParams.get("check_out");
   if (!isValidIsoDate(checkIn) || !isValidIsoDate(checkOut) || checkOut <= checkIn) {
     return NextResponse.json({ success: false, message: "check_in dan check_out wajib berupa tanggal valid; check_out harus setelah check_in." }, { status: 400 });
+  }
+
+  if (bookingNightCount(checkIn, checkOut) > MAX_BOOKING_NIGHTS) {
+    return NextResponse.json({ success: false, message: BOOKING_DURATION_MESSAGE }, { status: 400 });
   }
 
   try {

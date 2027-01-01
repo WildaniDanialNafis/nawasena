@@ -140,3 +140,20 @@ test("Research routing rejects cross-origin, unsupported methods and invalid inp
   ]) assert.equal((await h.dispatch(request)).status, status);
   assert.deepEqual(h.events, []);
 });
+
+test("Research modes share the duration boundary without altering strategy execution", async () => {
+  for (const mode of ["s0", "s1", "s2"]) {
+    const h = harness();
+    const response = await h.dispatch(book(mode, { ...input, check_out: "2032-01-02" }));
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).code, "INVALID_INPUT");
+    assert.deepEqual(h.events, []);
+    assert.equal((await h.dispatch(book(mode, { ...input, check_out: "2032-01-01" }))).status, 201);
+    assert.deepEqual(h.params.find(([sql]) => sql.startsWith("INSERT"))[1], [2, 1, input.check_in, "2032-01-01"]);
+  }
+  const h = harness();
+  assert.equal((await h.dispatch(new Request(origin + "/api/availability?check_in=2031-01-01&check_out=2032-01-02"))).status, 400);
+  assert.deepEqual(h.events, []);
+  assert.equal((await h.dispatch(new Request(origin + "/api/availability?check_in=2031-01-01&check_out=2032-01-01"))).status, 200);
+  assert.deepEqual(h.events, ["availability"]);
+});

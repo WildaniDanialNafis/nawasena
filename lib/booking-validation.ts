@@ -1,3 +1,11 @@
+// Bound the number of room-night claims before any database or allocation work.
+export const MAX_BOOKING_NIGHTS = 365;
+export const BOOKING_DURATION_MESSAGE = `Durasi pemesanan maksimal ${MAX_BOOKING_NIGHTS} malam.`;
+
+export function bookingNightCount(checkIn: string, checkOut: string): number {
+  return (Date.parse(checkOut + "T00:00:00.000Z") - Date.parse(checkIn + "T00:00:00.000Z")) / 86_400_000;
+}
+
 export type BookingMode = "s0" | "s1" | "s2";
 
 export interface BookingInput {
@@ -54,6 +62,10 @@ export function parseBookingInput(body: unknown): ValidationResult | ValidationF
   }
   if (record.check_out <= record.check_in) {
     return { ok: false, message: "check_out harus setelah check_in." };
+  }
+
+  if (bookingNightCount(record.check_in, record.check_out) > MAX_BOOKING_NIGHTS) {
+    return { ok: false, message: BOOKING_DURATION_MESSAGE };
   }
 
   return {
