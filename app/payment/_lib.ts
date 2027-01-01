@@ -256,6 +256,8 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   }
 
   const nextStatus = mapProviderStatus(providerStatus);
+  // Provider status is authoritative: a local deadline never expires a transaction.
+  // Only a Midtrans "expire" response maps to expired in mapProviderStatus().
   // D1 has no interactive row locks. Guard each transition in the UPDATE itself
   // so concurrent or stale provider reads cannot overwrite a stronger stored state.
   const db = await getRequestD1();

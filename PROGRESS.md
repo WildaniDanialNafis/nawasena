@@ -173,3 +173,18 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Additional test refinement: replace an over-escaped newline regex with a direct assertion that the creation_not_found UPDATE is not a double-quoted JavaScript string.
 - Validation: source assertion inspected; exact-commit CI pending.
 - Next step: inspect final candidate CI and repair any new failure using its job log.
+
+
+### NB-GO-007 — Align payment acceptance tests with D1 implementation
+- Date: 2027-01-01
+- Candidate parent: ef61733bd34c3aba1989d7c4566dcabceaf8b6dff188b06277a9c676114ec0dc
+- Failure evidence: GitHub Actions run 53109707642, job 164460677507, "Run full source quality gate"; unit tests 80, 82, and 83 failed because they still asserted MySQL FOR UPDATE/transactions, UTC_TIMESTAMP(), and the removed in-memory transition helper.
+- Root cause: acceptance tests retained pre-migration MySQL implementation assumptions after the payment path moved to D1.
+- Repair:
+  - Replaced lock assertions with checks for guarded atomic D1 status/metadata updates and the terminal/refund transition rules.
+  - Updated ambiguous Snap timestamp assertions to SQLite strftime() and updated_at.
+  - Updated local-expiry assertions to verify that only provider-mapped "expire" advances status to expired.
+  - Restored an explicit source comment documenting provider-authoritative expiry.
+- Validation: source/test changes inspected; exact-commit CI pending.
+- Safety: no database operation, local command, preview, deployment, merge, PR, or main-branch change.
+- Next step: inspect the exact-SHA CI run and repair any remaining failure based on its log.
