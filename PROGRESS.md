@@ -140,3 +140,13 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: payment and invoice source paths are D1-backed; full code GO remains pending exact-SHA CI and runtime evidence.
 - Roadmap delta: Midtrans payment/invoice source migration moved from NOT IMPLEMENTED to IMPLEMENTED / VALIDATION PENDING.
 - Next step: inspect exact candidate CI and repair any failed checks; then arrange local D1 integration evidence separately.
+
+
+### NB-GO-004 — D1 payment update SQL review correction
+- Date: 2027-01-01
+- Candidate parent: 07a9fb8cae0a0c1f5384254ba06dfd260fc10bd829032c4d776eb6d77109217f
+- Finding: post-commit diff review detected a duplicate updated_at assignment in the local simulation status UPDATE.
+- Repair: retained one updated_at assignment and added a regression assertion that the simulation UPDATE contains exactly one assignment.
+- Validation: source-level assertion added; exact-commit GitHub Actions pending.
+- Safety: no database operation, preview, deployment, merge, PR, or main-branch change.
+- Next step: inspect CI for the repaired candidate SHA and diagnose any failed step.

@@ -306,7 +306,6 @@ async function handleLocalSimulationAction(
        SET status = ?, provider_status = ?, payment_type = 'local_simulation',
            paid_at = CASE WHEN ? = 'paid' THEN COALESCE(paid_at, strftime('%Y-%m-%dT%H:%M:%fZ','now')) ELSE paid_at END,
            last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
        WHERE order_id = ? AND status = 'pending' AND provider_status = 'local_simulation_pending'`,
       [next.status, next.providerStatus, next.status, orderId],

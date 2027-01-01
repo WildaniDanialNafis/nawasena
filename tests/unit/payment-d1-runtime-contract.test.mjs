@@ -44,6 +44,10 @@ test("payment route handles SQLite timestamps and active-payment uniqueness conf
   assert.ok(source.includes("UNIQUE constraint failed:"));
   assert.ok(source.includes("active.provider_status === \"local_simulation_pending\""));
   assert.ok(source.includes(".toISOString()"));
+  const simulationUpdateStart = source.indexOf("SET status = ?, provider_status = ?, payment_type = 'local_simulation'");
+  const simulationUpdateEnd = source.indexOf("WHERE order_id = ?", simulationUpdateStart);
+  const simulationUpdate = source.slice(simulationUpdateStart, simulationUpdateEnd);
+  assert.equal((simulationUpdate.match(/updated_at =/g) || []).length, 1);
   assert.equal(source.includes("sudo mysql hotel_booking"), false);
 });
 
