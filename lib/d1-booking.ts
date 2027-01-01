@@ -40,9 +40,9 @@ export function buildConfirmedBookingStatements(db: D1Database, input: Confirmed
     [input.userId, input.roomId, input.checkIn, input.checkOut],
   );
 
-  // Do not rely on last_insert_rowid(): D1 batch statements may execute on
-  // different SQLite connections. Resolve the row inserted by this batch
-  // using its full booking identity instead.
+  // Do not rely on connection-local SQLite rowid state across D1 batch
+  // statements. Resolve the row inserted by this batch using its full
+  // booking identity instead.
   const placeholders = dates.map(
     () => "(?, ?, (SELECT id FROM bookings WHERE user_id = ? AND room_id = ? AND check_in = ? AND check_out = ? AND status = 'confirmed' ORDER BY id DESC LIMIT 1))",
   ).join(", ");

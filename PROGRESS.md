@@ -305,3 +305,13 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation after repair: PENDING exact-commit CI. No runtime pass is claimed yet.
 - Safety: no production D1, remote migration, Wrangler preview, deployment, release, PR, merge, or main-branch operation.
 - Next step: run exact-SHA CI; inspect the complete job and integration logs, repair any further failure without changing acceptance criteria, and repeat until green.
+
+
+### NB-GO-015 — Keep the D1 booking regression guard focused on executable SQL
+- Date: 2027-01-01
+- Candidate parent SHA: 95f3257decbae43a6302dad33ab5d42a2b0d780f8ebd6f9a5314ba6fd7f869bb
+- Failure evidence: GitHub Actions run 53113154566, job 164471378686, step "Run full source quality gate". Lint and typecheck completed; 127 of 128 unit tests passed. The D1 booking source contract test failed because the helper's explanatory comment still contained the literal name of the prohibited SQLite function, which the test intentionally rejects anywhere in the helper source.
+- Repair: reword the explanatory comment to describe connection-local SQLite rowid state without naming the prohibited function. The implementation SQL and binding strategy are unchanged.
+- Validation after repair: pending exact-commit CI. The integration test did not execute in Run #59 because the unit-test stage stopped the quality gate first.
+- Safety: no production D1, remote migration, Wrangler preview, deployment, release, PR, merge, or main-branch operation.
+- Next step: rerun exact-SHA CI and inspect both unit and D1 integration results.
