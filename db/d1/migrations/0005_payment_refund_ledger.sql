@@ -20,11 +20,15 @@ CREATE INDEX IF NOT EXISTS ix_payment_refund_events_payment ON payment_refund_ev
 CREATE TRIGGER IF NOT EXISTS trg_payment_refund_amount_monotonic
 BEFORE UPDATE OF refund_amount ON payment_transactions
 WHEN OLD.refund_amount IS NOT NULL AND NEW.refund_amount < OLD.refund_amount
-BEGIN SELECT RAISE(ABORT, 'payment refund amount cannot decrease'); END;
+BEGIN
+  SELECT RAISE(ABORT, 'payment refund amount cannot decrease');
+END;
 
 CREATE TRIGGER IF NOT EXISTS trg_payment_refund_event_within_gross
 BEFORE INSERT ON payment_refund_events
 WHEN NEW.amount IS NOT NULL AND NEW.amount > (SELECT amount FROM payment_transactions WHERE id = NEW.payment_id)
-BEGIN SELECT RAISE(ABORT, 'refund event amount exceeds payment amount'); END;
+BEGIN
+  SELECT RAISE(ABORT, 'refund event amount exceeds payment amount');
+END;
 
 INSERT OR IGNORE INTO schema_migrations(version) VALUES ('0005_payment_refund_ledger');
