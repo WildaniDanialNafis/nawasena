@@ -22,7 +22,8 @@ test("admin rooms route uses request-scoped D1 for reads and writes", async () =
 
 test("admin rooms route validates input and preserves bulk update protections", async () => {
   const source = await readFile(resolve(root, "app/api/admin/rooms/route.ts"), "utf8");
-  assert.match(source, /capacity > 20/);
+  assert.match(source, /Number\(capacity\) > 20/);
+  assert.match(source, /Number\.isInteger\(capacity\)/);
   assert.match(source, /allowedStatuses/);
   assert.match(source, /input\.ids\.length > 100/);
   assert.match(source, /found\.length !== ids\.length/);
