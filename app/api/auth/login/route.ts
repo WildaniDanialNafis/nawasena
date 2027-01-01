@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { d1Batch, d1First, d1Run, d1Statement } from "@/lib/d1";
+import { d1All, d1Batch, d1First, d1Run, d1Statement } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
 import { ADMIN_COOKIE_NAME, cookieIsSecure, sessionMaxAge } from "@/lib/admin-auth";
 import { hashSessionToken, newSessionToken, normalizeNawasenaEmail, verifyPassword } from "@/lib/admin-auth-crypto.mjs";
@@ -80,32 +80,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const accessRows = await d1First<AccessRow>(
+    const allAccess = await d1All<AccessRow>(
       db,
-      `SELECT r.code AS role_code, p.code AS permission_code
+      `SELECT DISTINCT r.code AS role_code, p.code AS permission_code
        FROM user_roles ur
        INNER JOIN roles r ON r.id = ur.role_id AND r.status = 'active'
        INNER JOIN role_permissions rp ON rp.role_id = r.id
        INNER JOIN permissions p ON p.id = rp.permission_id AND p.status = 'active'
-       WHERE ur.user_id = ? ORDER BY r.code, p.code LIMIT 1`,
+       WHERE ur.user_id = ? ORDER BY r.code, p.code`,
       [account.id],
     );
-    const allAccess = await (async () => {
-      const statement = d1Statement(
-        db,
-        `SELECT DISTINCT r.code AS role_code, p.code AS permission_code
-         FROM user_roles ur
-         INNER JOIN roles r ON r.id = ur.role_id AND r.status = 'active'
-         INNER JOIN role_permissions rp ON rp.role_id = r.id
-         INNER JOIN permissions p ON p.id = rp.permission_id AND p.status = 'active'
-         WHERE ur.user_id = ? ORDER BY r.code, p.code`,
-        [account.id],
-      );
-      const result = await statement.all<AccessRow>();
-      if (!result.success) throw new Error(result.error || "D1 role lookup failed.");
-      return result.results ?? [];
-    })();
-    void accessRows;
     const roles = [...new Set(allAccess.map((row) => row.role_code))];
     const permissions = [...new Set(allAccess.map((row) => row.permission_code))];
     if (!roles.length || !permissions.length) {
