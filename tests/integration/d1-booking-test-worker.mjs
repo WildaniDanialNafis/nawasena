@@ -91,6 +91,33 @@ export async function createD1BookingHarness() {
     await writeFile(reconciliationPath, reconciliationBundle.outputFiles[0].text, "utf8");
     const reconciliation = await import(pathToFileURL(reconciliationPath).href);
 
+    // Bundle the actual notification route with only its framework context adapters stubbed.
+    const notificationBundle = await build({
+      entryPoints: [resolve(root, "app/payment/notification/route.ts")],
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      target: "node22",
+      write: false,
+      alias: { "@": root },
+      plugins: [{
+        name: "nawasena-notification-test-adapters",
+        setup(buildApi) {
+          buildApi.onResolve({ filter: new RegExp("^next/server$") }, () => ({ path: "next-server", namespace: "nawasena-test" }));
+          buildApi.onResolve({ filter: new RegExp("^@opennextjs/cloudflare$") }, () => ({ path: "cloudflare-context", namespace: "nawasena-test" }));
+          buildApi.onLoad({ filter: /.*/, namespace: "nawasena-test" }, (args) => ({
+            loader: "js",
+            contents: args.path === "next-server"
+              ? 'export const NextResponse = { json(body, init = {}) { return new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) } }); } };'
+              : 'export async function getCloudflareContext() { return { env: { DB: globalThis.__NAWASENA_TEST_D1 } }; }',
+          }));
+        },
+      }],
+    });
+    const notificationPath = join(tempDir, "payment-notification-route.mjs");
+    await writeFile(notificationPath, notificationBundle.outputFiles[0].text, "utf8");
+    const notification = await import(pathToFileURL(notificationPath).href);
+
     const userResult = await db.prepare(
       "INSERT INTO users (name, email, status) VALUES (?, ?, 'active')",
     ).bind("D1 Integration User", "d1-booking-integration@example.invalid").run();
@@ -105,6 +132,7 @@ export async function createD1BookingHarness() {
       createConfirmedBooking: helper.createConfirmedBooking,
       cancelConfirmedBooking: helper.cancelConfirmedBooking,
       reconcileMidtransPayment: reconciliation.reconcileMidtransPayment,
+      notificationPost: notification.POST,
       async dispose() {
         await miniflare.dispose();
         await rm(tempDir, { recursive: true, force: true });
