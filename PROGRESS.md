@@ -816,3 +816,17 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Roadmap delta: runtime audit moved from proposed to documented; hosted MySQL removal and staging validation remain incomplete.
 - Next implementation batch: convert `app/api/admin/research/route.ts` to D1, then isolate `app/api/verify/route.ts` from Worker execution with local V4 compatibility tests.
 - Safety: `main` unchanged; no PR, merge, release, production D1, remote migration, live Midtrans request, Wrangler preview/deploy, or Cloudflare resource operation.
+
+
+### Admin Research API — migrate dashboard queries from MySQL to request-scoped D1
+- Date: 2027-01-01
+- Baseline before implementation: `528059374ad738386dc01f948b81913d4b30ed601a806db73c3c732bc4a59755`.
+- Implementation: `app/api/admin/research/route.ts` now uses `getRequestD1()`, `d1All()`, and `d1First()`; removed `mysql2/promise` and `getPool()` from this route.
+- Preserved: login response (401), `research.view` authorization (403), verification response keys, overlap pair semantics, confirmed-booking denominator, consistency calculation, room ordering, reservation ordering, ISO-like timestamp formatting, 200-reservation cap, 100-pair sample cap, and `Cache-Control: no-store`.
+- Integration coverage: actual production route is bundled into the Miniflare D1 harness with only Next.js/auth/request-context adapters stubbed. Tests cover unauthenticated and unauthorized access, empty dataset, 3 pairwise overlaps among 3 bookings, non-overlap in another room, cancelled booking exclusion from conflict metrics, response shape, and absence of MySQL imports.
+- Quality gate: changed `test:d1:integration` to run every `tests/integration/*.test.mjs` suite so this new test is included in CI.
+- Documentation: updated `docs/RUNTIME-COMPLETION-AUDIT.md` and `docs/D1-RUNTIME-ACCESS-CONTRACT.md`.
+- Criteria: preserve existing API/auth contract; use request-scoped D1; execute actual route against ephemeral D1; include test in exact-SHA CI; no staging/production operations.
+- Validation status at record time: implementation and test source committed; GitHub Actions run #133 for code SHA `aa65c1262413614324bad3dee69de5d4f546f97a55f1b5a0363d5ee320738aca` was queued. Do not mark behavior verified until CI passes on the final exact SHA.
+- Remaining: isolate MySQL-backed `app/api/verify/route.ts` from hosted Worker execution while retaining local Research V4 compatibility; verify empty-database D1 migrations; staging validation.
+- Safety: no production D1, remote migration, Wrangler preview/deploy, live Midtrans request, PR, merge, release, or `main` change.
