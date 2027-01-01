@@ -35,6 +35,7 @@ export type MidtransConfig = {
   merchantId: string;
   clientKey: string;
   serverKey: string;
+  signatureSecretKey: string;
   environment: MidtransEnvironment;
 };
 
@@ -99,6 +100,8 @@ export function getMidtransConfig(): MidtransConfig {
   const merchantId = process.env.MIDTRANS_MERCHANT_ID?.trim() ?? "";
   const clientKey = process.env.MIDTRANS_CLIENT_KEY?.trim() ?? "";
   const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim() ?? "";
+  // Legacy Midtrans accounts use the same value until either key is rotated.
+  const signatureSecretKey = process.env.MIDTRANS_SIGNATURE_SECRET_KEY?.trim() || serverKey;
   const modeValue = (process.env.MIDTRANS_IS_PRODUCTION ?? "false").trim().toLowerCase();
   const publicModeValue = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION?.trim().toLowerCase();
   // This archive is development-only. Production can never be selected, even if .env is edited accidentally.
@@ -113,7 +116,7 @@ export function getMidtransConfig(): MidtransConfig {
   if (!/^G[A-Za-z0-9_-]+$/.test(merchantId) || !sandboxKeysMatch) {
     throw new PaymentConfigError();
   }
-  return { merchantId, clientKey, serverKey, environment: "sandbox" };
+  return { merchantId, clientKey, serverKey, signatureSecretKey, environment: "sandbox" };
 }
 
 
