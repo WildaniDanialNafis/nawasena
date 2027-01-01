@@ -86,15 +86,21 @@ export async function POST(request: Request) {
       if (!adminHasPermission(admin, "users.manage_roles") && roleCode !== "front_desk") return json({ success: false, message: "Akun ini hanya boleh membuat akun dengan role front_desk." }, 403);
       const role = await d1First<{ id: number }>(db, "SELECT id FROM roles WHERE code = ? AND status = 'active'", [roleCode]);
       if (!role) return json({ success: false, message: "Role aktif tidak ditemukan." }, 404);
-      const inserted = await d1First<{ id: number }>(db,
-        "INSERT INTO users (name, email, password_hash, status) VALUES (?, ?, ?, 'active') RETURNING id",
-        [name, email, hashPassword(password)]);
-      if (!inserted) throw new Error("D1 did not return the created user ID.");
-      await d1Batch(db, [
-        db.prepare("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)").bind(inserted.id, role.id),
-        audit(db, admin.id, "user.created", "user", inserted.id, `Akun internal ${email} dibuat.`, { email, role_code: roleCode }),
+      // The email is UNIQUE (NOCASE). Resolve the newly inserted ID inside
+      // this transaction, not with a separate read or last_insert_rowid().
+      // A missing/inactive role yields NULL and aborts the NOT NULL insert.
+      const [inserted] = await d1Batch(db, [
+        db.prepare("INSERT INTO users (name, email, password_hash, status) VALUES (?, ?, ?, 'active')")
+          .bind(name, email, hashPassword(password)),
+        db.prepare(`INSERT INTO user_roles (user_id, role_id)
+          VALUES ((SELECT id FROM users WHERE email = ?),
+                  (SELECT id FROM roles WHERE id = ? AND code = ? AND status = 'active'))`)
+          .bind(email, role.id, roleCode),
+        db.prepare(`INSERT INTO audit_logs (actor_user_id, action_code, entity_type, entity_id, summary, metadata)
+          VALUES (?, 'user.created', 'user', (SELECT CAST(id AS TEXT) FROM users WHERE email = ?), ?, ?)`)
+          .bind(admin.id, email, `Akun internal ${email} dibuat.`.slice(0, 255), JSON.stringify({ email, role_code: roleCode })),
       ]);
-      return json({ success: true, message: `Akun ${email} berhasil dibuat.`, user_id: Number(inserted.id) }, 201);
+      return json({ success: true, message: `Akun ${email} berhasil dibuat.`, user_id: Number(inserted.meta.last_row_id) }, 201);
     }
 
     if (action === "bulk_status") {

@@ -38,7 +38,7 @@ export async function applyMigration(db, path) {
  * production booking helper. No Wrangler config, account credentials, or
  * remote D1 binding is read by this harness.
  */
-export async function createD1BookingHarness({ includeAdminDashboard = false } = {}) {
+export async function createD1BookingHarness({ includeAdminDashboard = false, includeAdminAccess = false } = {}) {
   const tempDir = await mkdtemp(join(tmpdir(), "nawasena-d1-booking-"));
   const miniflare = new Miniflare({
     workers: [{
@@ -153,6 +153,7 @@ export async function createD1BookingHarness({ includeAdminDashboard = false } =
     const researchRoute = await bundleAdminRoute("research");
     const overviewRoute = includeAdminDashboard ? await bundleAdminRoute("overview") : null;
     const usersRoute = includeAdminDashboard ? await bundleAdminRoute("users") : null;
+    const accessRoute = includeAdminAccess ? await bundleAdminRoute("access") : null;
 
     const userResult = await db.prepare(
       "INSERT INTO users (name, email, status) VALUES (?, ?, 'active')",
@@ -172,6 +173,7 @@ export async function createD1BookingHarness({ includeAdminDashboard = false } =
       adminResearchGet: researchRoute.GET,
       adminOverviewGet: overviewRoute?.GET,
       adminUsersGet: usersRoute?.GET,
+      adminAccessPost: accessRoute?.POST,
       async dispose() {
         await miniflare.dispose();
         await rm(tempDir, { recursive: true, force: true });
