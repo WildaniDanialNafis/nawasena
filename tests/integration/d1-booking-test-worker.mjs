@@ -82,6 +82,15 @@ export async function createD1BookingHarness() {
     await writeFile(helperPath, bundled.outputFiles[0].text, "utf8");
     const helper = await import(pathToFileURL(helperPath).href);
 
+    const reconciliationBundle = await build({
+      entryPoints: [resolve(root, "app/payment/reconciliation.ts")],
+      bundle: true, platform: "node", format: "esm", target: "node22",
+      write: false, alias: { "@": root },
+    });
+    const reconciliationPath = join(tempDir, "payment-reconciliation.mjs");
+    await writeFile(reconciliationPath, reconciliationBundle.outputFiles[0].text, "utf8");
+    const reconciliation = await import(pathToFileURL(reconciliationPath).href);
+
     const userResult = await db.prepare(
       "INSERT INTO users (name, email, status) VALUES (?, ?, 'active')",
     ).bind("D1 Integration User", "d1-booking-integration@example.invalid").run();
@@ -95,6 +104,7 @@ export async function createD1BookingHarness() {
       roomId: roomResult.meta.last_row_id,
       createConfirmedBooking: helper.createConfirmedBooking,
       cancelConfirmedBooking: helper.cancelConfirmedBooking,
+      reconcileMidtransPayment: reconciliation.reconcileMidtransPayment,
       async dispose() {
         await miniflare.dispose();
         await rm(tempDir, { recursive: true, force: true });

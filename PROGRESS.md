@@ -465,3 +465,29 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: callback/provider trust path and core ledger guards audited; end-to-end reconciliation concurrency/order behavior remains unverified.
 - Roadmap delta: refund ledger schema and parser validation remain IMPLEMENTED; production reconciliation integration coverage moves to NEXT / NOT YET IMPLEMENTED.
 - Next: add an isolated D1 test harness that invokes the actual production reconciliation function with mocked Midtrans status responses, covering duplicate callbacks, metadata enrichment, concurrent/out-of-order snapshots, partial-to-full progression, and stale lower totals; then validate the exact candidate SHA in GitHub Actions.
+
+
+### NB-GO-024 — Execute production refund reconciliation against isolated D1
+- Date: 2027-01-01
+- Parent SHA: fa7dece226ff087629416ff18896dd91b405449adb2519e0707d768966de004b
+- Objective: close the NB-GO-023 evidence gap by executing the production reconciliation persistence function against ephemeral Miniflare D1 and controlled Midtrans Get Status payloads.
+- Acceptance criteria (fixed before validation):
+  1. Production reconciliation code must be the function under test; provider network access must be absent from the test path and responses must be deterministic fixtures.
+  2. Duplicate callback/snapshot processing and metadata enrichment must produce one ledger row per stable provider refund identity.
+  3. Concurrent partial/full and out-of-order stale snapshots must never decrease cumulative refund amount or regress a full-refund payment state.
+  4. A stale lower snapshot must not advance `refund_checked_at`.
+  5. Invalid provider event identity must fail before persistence; D1 event rows and payment projection must be updated atomically.
+  6. All validation must use ephemeral local D1 and exact-SHA GitHub Actions; no live provider or production database operation.
+- Implementation:
+  - Extracted the production D1 projection and ledger transaction into `app/payment/reconciliation.ts`; `syncPaymentWithMidtrans()` retains the Sandbox status request and delegates validated response persistence to this shared production function.
+  - Extended the Miniflare harness to bundle and load the actual production reconciliation module.
+  - Added integration coverage for duplicate and metadata-enriched events, concurrent partial/full snapshots, stale lower snapshots, monotonic totals/status/timestamp, net amount, foreign keys, invalid identity, and rollback when the projection update fails after event insertion.
+- Validation:
+  - Source changes committed; local execution unavailable in this GitHub connector workflow.
+  - Exact-SHA CI: PENDING.
+  - Live Midtrans Sandbox: NOT RUN; fixtures only.
+  - Production D1 / Wrangler / deploy: NOT TOUCHED.
+- Safety: no remote D1, production data, secret, real refund, Wrangler preview/deployment, release, PR, merge, or main-branch operation.
+- After: actual production reconciliation function is directly exercised by the isolated D1 integration test; CI execution evidence remains pending.
+- Roadmap delta: production reconciliation integration coverage moves from NOT IMPLEMENTED to IMPLEMENTED / CI VALIDATION PENDING.
+- Next: inspect exact-SHA Actions, diagnose failures from job logs, and repair without relaxing acceptance criteria.

@@ -2,6 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { d1Batch, d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
 import { parseMidtransRefundSnapshot } from "./refunds";
+import { reconcileMidtransPayment } from "./reconciliation";
 
 export type PaymentState =
   | "pending"
@@ -255,65 +256,7 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   if (providerStatus.merchant_id && providerStatus.merchant_id !== config.merchantId) {
     throw new Error("Merchant ID transaksi tidak cocok dengan konfigurasi Midtrans.");
   }
-  const providerAmount = Number(providerStatus.gross_amount);
-  if (!Number.isFinite(providerAmount) || Math.abs(providerAmount - Number(local.amount)) > 0.001) {
-    throw new Error("Nominal transaksi dari Midtrans tidak cocok dengan catatan lokal.");
-  }
-
-  const nextStatus = mapProviderStatus(providerStatus);
-  const refundSnapshot = parseMidtransRefundSnapshot(providerStatus, providerAmount);
-  // Provider status is authoritative: a local deadline never expires a transaction.
-  // Only a Midtrans "expire" response maps to expired in mapProviderStatus().
-  // D1 has no interactive row locks. Guard each transition in the UPDATE itself
-  // so concurrent or stale provider reads cannot overwrite a stronger stored state.
-  const db = await getRequestD1();
-  const allowedTransition = `(status = ? OR
-    (status <> 'refunded'
-      AND (status <> 'paid' OR ? IN ('refunded', 'partially_refunded'))
-      AND (status <> 'partially_refunded' OR ? = 'refunded')
-      AND (? <> 'pending' OR status NOT IN ('cancelled', 'expired', 'failed'))))`;
-  const checkedAt = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-  const transitionBindings = () => [nextStatus, nextStatus, nextStatus, nextStatus];
-
-  const eventStatements = refundSnapshot.events.map((event) => db.prepare(
-    `INSERT OR IGNORE INTO payment_refund_events
-       (payment_id, provider_refund_key, amount, payload_json)
-     SELECT id, ?, ?, ? FROM payment_transactions WHERE order_id = ?`,
-  ).bind(event.key, event.amount, event.payload, orderId));
-  const paymentUpdate = db.prepare(
-    `UPDATE payment_transactions
-     SET status = CASE WHEN ${allowedTransition} THEN ? ELSE status END,
-         provider_status = CASE WHEN ${allowedTransition} THEN COALESCE(?, provider_status) ELSE provider_status END,
-         transaction_id = CASE WHEN ${allowedTransition} THEN COALESCE(?, transaction_id) ELSE transaction_id END,
-         payment_type = CASE WHEN ${allowedTransition} THEN COALESCE(?, payment_type) ELSE payment_type END,
-         paid_at = CASE
-           WHEN status = 'paid' OR (${allowedTransition} AND ? = 'paid')
-           THEN COALESCE(paid_at, ${checkedAt})
-           ELSE paid_at
-         END,
-         refund_amount = CASE WHEN ? IS NULL THEN refund_amount WHEN refund_amount IS NULL OR refund_amount <= ? THEN ? ELSE refund_amount END,
-         refund_checked_at = CASE WHEN ? IS NULL OR (refund_amount IS NOT NULL AND refund_amount > ?) THEN refund_checked_at ELSE ${checkedAt} END,
-         last_checked_at = ${checkedAt},
-         updated_at = ${checkedAt}
-     WHERE order_id = ? AND ABS(amount - ?) <= 0.001`).bind(
-    ...[
-      ...transitionBindings(), nextStatus,
-      ...transitionBindings(), providerStatus.transaction_status ?? null,
-      ...transitionBindings(), providerStatus.transaction_id ?? null,
-      ...transitionBindings(), providerStatus.payment_type ?? null,
-      ...transitionBindings(), nextStatus,
-      refundSnapshot.total, refundSnapshot.total, refundSnapshot.total, refundSnapshot.total, refundSnapshot.total,
-      orderId, providerAmount,
-    ],
-  );
-  await d1Batch(db, [...eventStatements, paymentUpdate]);
-
-  const refreshed = await findPaymentByOrderId(orderId);
-  if (!refreshed) throw new Error("Catatan transaksi hilang setelah sinkronisasi.");
-  if (Math.abs(providerAmount - Number(refreshed.amount)) > 0.001) {
-    throw new Error("Nominal transaksi berubah selama sinkronisasi provider.");
-  }
-  return refreshed;
+  return reconcileMidtransPayment(db, orderId, local, providerStatus, config.merchantId);
 }
 
 export function isPaymentTableMissing(error: unknown): boolean {

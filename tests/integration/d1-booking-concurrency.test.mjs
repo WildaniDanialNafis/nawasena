@@ -163,3 +163,99 @@ test("D1 refund ledger is monotonic, bounded, and idempotent per provider refund
   assert.equal(row.amount, 1300000); assert.equal(row.refund_amount, 200000); assert.equal(row.net_amount, 1100000);
   const fkViolations = await db.prepare("PRAGMA foreign_key_check").all(); assert.deepEqual(fkViolations.results, []);
 });
+
+
+test("production refund reconciliation is atomic, idempotent, and monotonic under concurrent and stale snapshots", async (t) => {
+  const harness = await createD1BookingHarness();
+  t.after(() => harness.dispose());
+  const { db, userId, roomId, createConfirmedBooking, reconcileMidtransPayment } = harness;
+  const bookingId = await createConfirmedBooking(db, { userId, roomId, checkIn: "2027-04-01", checkOut: "2027-04-03" });
+  const orderId = "NWS-REFUND-RECONCILIATION-001";
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'paid', 'settlement')").bind(bookingId, orderId, 1300000).run();
+  const local = await db.prepare("SELECT id, booking_id, order_id, amount, status, provider_status, requested_payment_method, payment_type, transaction_id, snap_token, redirect_url, expires_at, created_at FROM payment_transactions WHERE order_id=?").bind(orderId).first();
+
+  const partial = {
+    order_id: orderId, merchant_id: "G123456789", gross_amount: "1300000.00",
+    transaction_status: "partial_refund", transaction_id: "provider-tx-1",
+    refund_amount: 300000,
+    refunds: [{ refund_key: "refund-a", refund_amount: 300000, reason: "guest_request" }],
+  };
+  const enrichedPartial = {
+    ...partial,
+    refunds: [{ refund_key: "refund-a", refund_amount: 300000, reason: "guest_request", updated_by: "provider-ops", metadata: { attempt: 1 } }],
+  };
+  const full = {
+    order_id: orderId, merchant_id: "G123456789", gross_amount: "1300000.00",
+    transaction_status: "refund", transaction_id: "provider-tx-1",
+    refund_amount: 1300000,
+    refunds: [
+      { refund_key: "refund-a", refund_amount: 300000, reason: "guest_request", updated_by: "provider-ops", metadata: { attempt: 1 } },
+      { refund_key: "refund-b", refund_amount: 1000000, reason: "full_refund_completion" },
+    ],
+  };
+
+  await Promise.all([
+    reconcileMidtransPayment(db, orderId, local, partial, "G123456789"),
+    reconcileMidtransPayment(db, orderId, local, enrichedPartial, "G123456789"),
+  ]);
+  let events = await db.prepare("SELECT provider_refund_key, amount FROM payment_refund_events WHERE payment_id=? ORDER BY amount").bind(local.id).all();
+  assert.equal(events.results.length, 1, "metadata enrichment must not duplicate a provider refund event");
+  let projection = await db.prepare("SELECT status, refund_amount, refund_checked_at FROM payment_transactions WHERE id=?").bind(local.id).first();
+  assert.equal(projection.status, "partially_refunded");
+  assert.equal(projection.refund_amount, 300000);
+
+  await Promise.all([
+    reconcileMidtransPayment(db, orderId, local, full, "G123456789"),
+    reconcileMidtransPayment(db, orderId, local, enrichedPartial, "G123456789"),
+  ]);
+  projection = await db.prepare("SELECT status, refund_amount, refund_checked_at FROM payment_transactions WHERE id=?").bind(local.id).first();
+  assert.equal(projection.status, "refunded");
+  assert.equal(projection.refund_amount, 1300000);
+  const acceptedFullTimestamp = projection.refund_checked_at;
+
+  await reconcileMidtransPayment(db, orderId, local, partial, "G123456789");
+  const afterStale = await db.prepare("SELECT status, refund_amount, refund_checked_at, amount-refund_amount AS net_amount FROM payment_transactions WHERE id=?").bind(local.id).first();
+  assert.equal(afterStale.status, "refunded");
+  assert.equal(afterStale.refund_amount, 1300000);
+  assert.equal(afterStale.refund_checked_at, acceptedFullTimestamp);
+  assert.equal(afterStale.net_amount, 0);
+  events = await db.prepare("SELECT provider_refund_key, amount FROM payment_refund_events WHERE payment_id=? ORDER BY amount").bind(local.id).all();
+  assert.equal(events.results.length, 2);
+  assert.deepEqual(events.results.map((event) => event.amount), [300000, 1000000]);
+  const fkViolations = await db.prepare("PRAGMA foreign_key_check").all();
+  assert.deepEqual(fkViolations.results, []);
+});
+
+test("production reconciliation rejects invalid refund identity and D1 batch rollback leaves no orphan event", async (t) => {
+  const harness = await createD1BookingHarness();
+  t.after(() => harness.dispose());
+  const { db, userId, roomId, createConfirmedBooking, reconcileMidtransPayment } = harness;
+  const bookingId = await createConfirmedBooking(db, { userId, roomId, checkIn: "2027-04-05", checkOut: "2027-04-07" });
+  const orderId = "NWS-REFUND-RECONCILIATION-002";
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'paid', 'settlement')").bind(bookingId, orderId, 1300000).run();
+  const local = await db.prepare("SELECT id, booking_id, order_id, amount, status, provider_status, requested_payment_method, payment_type, transaction_id, snap_token, redirect_url, expires_at, created_at FROM payment_transactions WHERE order_id=?").bind(orderId).first();
+  const invalid = {
+    order_id: orderId, merchant_id: "G123456789", gross_amount: "1300000.00",
+    transaction_status: "partial_refund", refund_amount: 300000,
+    refunds: [{ refund_amount: 300000 }],
+  };
+  await assert.rejects(reconcileMidtransPayment(db, orderId, local, invalid, "G123456789"), /tidak memiliki refund_key atau ID provider yang stabil/);
+  let projection = await db.prepare("SELECT status, refund_amount FROM payment_transactions WHERE id=?").bind(local.id).first();
+  let events = await db.prepare("SELECT COUNT(*) AS count FROM payment_refund_events WHERE payment_id=?").bind(local.id).first();
+  assert.equal(projection.status, "paid");
+  assert.equal(projection.refund_amount, 0);
+  assert.equal(events.count, 0);
+
+  await db.prepare(`CREATE TRIGGER reject_refund_projection BEFORE UPDATE OF refund_amount ON payment_transactions
+    WHEN NEW.refund_amount > 0 BEGIN SELECT RAISE(ABORT, 'forced projection failure'); END`).run();
+  const valid = {
+    ...invalid,
+    refunds: [{ refund_key: "refund-atomic", refund_amount: 300000 }],
+  };
+  await assert.rejects(reconcileMidtransPayment(db, orderId, local, valid, "G123456789"), /forced projection failure/);
+  projection = await db.prepare("SELECT status, refund_amount FROM payment_transactions WHERE id=?").bind(local.id).first();
+  events = await db.prepare("SELECT COUNT(*) AS count FROM payment_refund_events WHERE payment_id=?").bind(local.id).first();
+  assert.equal(projection.status, "paid", "failed projection must roll back the payment state");
+  assert.equal(projection.refund_amount, 0);
+  assert.equal(events.count, 0, "D1 batch failure must roll back the preceding refund event insert");
+});
