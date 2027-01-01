@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { getPool } from "@/lib/db";
-import { rebuildSeedData } from "@/lib/seed-data.mjs";
-
+import { getRequestD1 } from "@/lib/d1-context";
+import { rebuildD1SeedData } from "@/lib/d1-seed";
 
 export async function POST() {
   if (process.env.ENABLE_TEST_RESET !== "true") {
@@ -11,15 +10,11 @@ export async function POST() {
     );
   }
 
-  let connection;
   try {
-    connection = await getPool().getConnection();
-    const summary = await rebuildSeedData(connection);
+    const summary = await rebuildD1SeedData(await getRequestD1());
     return NextResponse.json({ success: true, message: "Basis data kembali ke baseline deterministik.", summary });
   } catch (error) {
     console.error("POST /api/reset failed:", error);
     return NextResponse.json({ success: false, message: "Gagal mereset basis data." }, { status: 500 });
-  } finally {
-    connection?.release();
   }
 }
