@@ -26,12 +26,12 @@ This source-code design is not a substitute for deployed D1 race testing; that b
 - Audit writes are D1-backed through `lib/audit-log.ts`.
 - Health/readiness checks the request-scoped D1 binding.
 - Booking, availability, payment/refund reconciliation, feedback, and admin business routes have D1 implementations and isolated CI coverage.
-- `app/api/admin/research/route.ts` still reads research data through `mysql2/promise` and `lib/db.ts`, after D1-backed admin authorization.
+- `app/api/admin/research/route.ts` now reads overlap, counts, rooms, and reservation samples through request-scoped D1; its existing `research.view` authorization is preserved and covered by an ephemeral-D1 route integration test.
 - `app/api/verify/route.ts` still uses MySQL for the local V4 research verification flow. It must be isolated from hosted Worker execution while preserving the local research harness.
 
 ## Remaining migration work
 
-- Convert the admin research dashboard read path to request-scoped D1 and test response parity.
+- [x] Convert the admin research dashboard read path to request-scoped D1 and test response parity.
 - Enforce a local-only boundary for the MySQL-backed research verification endpoint, or move it into a research-only local server.
 - Keep `research/v4/**` and its dedicated MySQL research database isolated; do not alter its experiment protocol as part of hosted runtime migration.
 - Replace or clearly classify local MySQL provisioning scripts so they cannot be mistaken for hosted deployment tooling.
