@@ -568,3 +568,23 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: exact-SHA GitHub Actions for the repair commit pending.
 - Production safety: CI workflow inspected; it runs on push to any branch and performs lint/typecheck/tests/research validation/Next build/OpenNext build only. cf:preview is not invoked. No Wrangler command, remote D1, production database, migration, Midtrans request, preview, deployment, release, PR, merge, or main-branch operation.
 - Next: inspect the new exact-SHA Actions run and all job steps/logs; continue repairing only evidence-backed failures without relaxing the NB-GO-024 acceptance criteria.
+
+
+### NB-GO-032 — Separate Midtrans API Server Key from webhook Signature Secret Key
+- Date: 2027-01-01
+- Parent SHA: fe6fa56581e6ca493fa0edf1bd7deb0f4f061a04b5dc79b650cf796f908836b9
+- Audit evidence: Midtrans official Access Keys documentation (https://docs.midtrans.com/docs/access-keys), current as of this audit, states that before 28 October 2026 the notification signature used Server Key; legacy accounts retain the same value for Signature Secret Key until key rotation. After generating a new Server Key or regenerating Signature Secret Key, the values differ: Server Key authenticates API requests and Signature Secret Key verifies webhook signatures. Official webhook formula remains SHA512(order_id + status_code + gross_amount + SignatureSecretKey).
+- Repository finding: `app/payment/_lib.ts` exposed only `MIDTRANS_SERVER_KEY`; `app/payment/notification/route.ts` passed that same value to `verifyNotificationSignature()`. There was no independent environment variable for the newly separated signature secret. This would reject valid webhook signatures after a key rotation if the old server key remained in the verifier.
+- Acceptance criteria fixed before CI validation:
+  1. Midtrans API authentication must continue to use `MIDTRANS_SERVER_KEY`.
+  2. Webhook verification must use a dedicated `MIDTRANS_SIGNATURE_SECRET_KEY` when configured.
+  3. For legacy configurations where the dedicated value is absent or blank, fallback must preserve the existing shared-key behavior.
+  4. Signature validation must retain strict 128-character SHA-512 hex validation and constant-time comparison.
+  5. Unit tests must execute the production signature verifier and key resolver with distinct rotated keys, legacy fallback, malformed digests, and invalid field types.
+  6. Exact-SHA GitHub Actions is the accepted repository validation evidence; no live Midtrans request, production credential, or production database operation is permitted.
+- Implementation: extracted the pure verifier to `app/payment/signature.ts`; added `resolveSignatureSecretKey()`; extended `MidtransConfig`; changed the notification route to verify with `config.signatureSecretKey`; kept Get Status/Snap API authentication on `config.serverKey`; documented the optional environment variable in `.env.example`, README, and Midtrans payment setup guide; added functional tests that bundle and execute the production verifier.
+- Validation: exact-SHA CI pending. No live Midtrans request was sent. No credentials were read or added.
+- Safety: no production D1, remote migration, live provider request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
+- Summary before/after: before, API and webhook used the same configured key and could not follow key separation; after, API and webhook keys are independently configurable with a backward-compatible fallback.
+- Roadmap: Midtrans webhook key-rotation compatibility moves from NOT SUPPORTED to IMPLEMENTED / CI VALIDATION PENDING. Further payment lifecycle audit remains open.
+- Next: validate this exact branch SHA in GitHub Actions, inspect every step and full logs, repair only evidence-backed failures, then continue the remaining payment/refund lifecycle audit.
