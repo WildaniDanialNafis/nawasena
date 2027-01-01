@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1All } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import { isValidIsoDate } from "@/lib/booking-validation";
+
+type AvailableRoom = { id: number; name: string; type: string; capacity: number; status: string };
+
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const checkIn = url.searchParams.get("check_in");
@@ -9,10 +12,10 @@ export async function GET(request: Request) {
   if (!isValidIsoDate(checkIn) || !isValidIsoDate(checkOut) || checkOut <= checkIn) {
     return NextResponse.json({ success: false, message: "check_in dan check_out wajib berupa tanggal valid; check_out harus setelah check_in." }, { status: 400 });
   }
-  let connection: PoolConnection | undefined;
+
   try {
-    connection = await getPool().getConnection();
-    const [rooms] = await connection.execute<RowDataPacket[]>(
+    const rooms = await d1All<AvailableRoom>(
+      await getRequestD1(),
       `SELECT r.id, r.name, r.type, r.capacity, r.status
        FROM rooms r
        WHERE r.status = 'available'
@@ -24,9 +27,9 @@ export async function GET(request: Request) {
        ORDER BY r.id ASC`,
       [checkOut, checkIn],
     );
-    return NextResponse.json({ success: true, check_in: checkIn, check_out: checkOut, rooms });
+    return NextResponse.json({ success: true, check_in: checkIn, check_out: checkOut, rooms }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("GET /api/availability failed:", error);
     return NextResponse.json({ success: false, message: "Gagal memeriksa ketersediaan kamar." }, { status: 500 });
-  } finally { connection?.release(); }
+  }
 }
