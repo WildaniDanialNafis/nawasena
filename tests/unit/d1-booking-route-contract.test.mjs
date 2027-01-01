@@ -1,0 +1,35 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (path) => readFile(resolve(root, path), "utf8");
+
+test("booking endpoint uses request-scoped D1 and preserves the three experiment modes", async () => {
+  const source = await read("app/api/booking/route.ts");
+  assert.match(source, /getRequestD1/);
+  assert.match(source, /createConfirmedBooking/);
+  assert.match(source, /mode === "s0"/);
+  assert.match(source, /mode === "s1"/);
+  assert.match(source, /mode === "s2"/);
+  assert.match(source, /S1 deliberately retains a check-then-insert race/);
+  assert.match(source, /isNightClaimConflict/);
+  assert.doesNotMatch(source, /mysql2|\bgetPool\b|PoolConnection|RowDataPacket|FOR UPDATE/);
+});
+
+test("S2 booking writes are guarded by atomic room-night claims", async () => {
+  const source = await read("app/api/booking/route.ts");
+  const helper = await read("lib/d1-booking.ts");
+  assert.match(source, /createConfirmedBooking\(db/);
+  assert.match(helper, /d1Batch\(db, buildConfirmedBookingStatements/);
+  assert.match(helper, /PRIMARY KEY|booking_night_claims/);
+});
+
+test("booking endpoint keeps half-open conflict semantics and input validation", async () => {
+  const source = await read("app/api/booking/route.ts");
+  assert.match(source, /b\.check_in < \? AND b\.check_out > \?/);
+  assert.match(source, /parseBookingInput/);
+  assert.match(source, /INVALID_INPUT/);
+});
