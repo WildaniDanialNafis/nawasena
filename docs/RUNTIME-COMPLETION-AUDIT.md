@@ -7,12 +7,12 @@
 
 ## Executive result
 
-The hosted application is substantially migrated to Cloudflare D1, but the Worker runtime is **not yet MySQL-free**. Two API routes still import the MySQL pool:
+The hosted application is substantially migrated to Cloudflare D1. The admin research route is D1-backed. The remaining MySQL verifier is guarded as a local-only Research V4 endpoint; the route defers loading the MySQL adapter until explicit local opt-in and loopback host checks pass. This is source-level evidence and still requires inspecting the built Worker artifact before claiming the hosted bundle is MySQL-free. The current runtime boundary is:
 
 | Route | Current database path | Intended role | Finding |
 |---|---|---|---|
-| `app/api/admin/research/route.ts` | `mysql2/promise` + `lib/db.ts:getPool()` | Admin research dashboard | Mixed runtime: admin identity/permission is D1-backed, but research data reads are MySQL-backed. |
-| `app/api/verify/route.ts` | `mysql2/promise` + `lib/db.ts:getPool()` | Research experiment verification endpoint | Legacy research path; must remain local-only or be explicitly redesigned before Worker exposure. |
+| `app/api/admin/research/route.ts` | Request-scoped D1 | Admin research dashboard | D1-backed; actual route tested against ephemeral D1. |
+| `app/api/verify/route.ts` | Deferred `lib/db.ts:getPool()` after guard | Local Research V4 verifier | Requires explicit `NAWASENA_RESEARCH_MODE=true`, remote mode disabled, and loopback request hostname; actual route test proves denied requests do not request a connection. |
 
 Shared hosted runtime helpers inspected in this audit are D1-backed:
 - `lib/admin-auth.ts` obtains sessions and RBAC through `getRequestD1()`.
@@ -20,7 +20,7 @@ Shared hosted runtime helpers inspected in this audit are D1-backed:
 - `app/api/health/route.ts` checks the D1 binding and returns 503 when it is unavailable.
 - `app/api/reset/route.ts` uses the D1 seed/reset implementation and requires `ENABLE_TEST_RESET=true`.
 
-The existence of a D1 implementation in the primary booking/payment/admin flows does not establish that every route is D1-only. In particular, the two routes above retain the `mysql2` dependency through `lib/db.ts`.
+The existence of D1 implementations in primary booking/payment/admin flows does not by itself prove the deployed Worker artifact is MySQL-free. The `/api/verify` route still contains a deferred local-only MySQL adapter path, so artifact-level inspection remains required.
 
 ## Runtime boundary decision
 
@@ -39,13 +39,13 @@ The existence of a D1 implementation in the primary booking/payment/admin flows 
 
 **Required change:** translate the read-only queries to parameterless D1 queries through `getRequestD1()` and `d1All()`, preserve response field names and ordering, and add isolated D1 integration coverage for empty data, overlapping confirmed bookings, invalid references/date intervals, and the 200-row reservation cap.
 
-### F-02 — Research verification route is still MySQL-backed
+### F-02 — Research verification route is guarded for local-only use
 
-`app/api/verify/route.ts` imports `RowDataPacket` and `getPool()`, obtains a MySQL connection, and runs the overlap and relational integrity queries. The V4 runner is intentionally MySQL-based and uses the dedicated research database.
+`app/api/verify/route.ts` uses a type-only MySQL row type and dynamically imports `lib/db.ts` only after requiring `NAWASENA_RESEARCH_MODE=true`, rejecting `NAWASENA_ALLOW_REMOTE_RESEARCH=true`, and verifying the request hostname is loopback. The V4 suite starts Next bound to `127.0.0.1` and sets the explicit local mode. The verifier query/response semantics remain unchanged.
 
-**Impact:** this endpoint is a second MySQL runtime import under `app/api/**`. It must not silently ship as an enabled hosted endpoint.
+**Impact:** a hosted request cannot reach the MySQL adapter through this handler unless the local opt-in flag and loopback host checks both pass. This does not yet prove the adapter code is absent from the generated Worker bundle.
 
-**Required change:** determine and enforce a local-only route boundary (or move the endpoint into a local research-only server). Verify that hosted requests fail closed without loading/querying MySQL, while the local V4 runner continues to receive the same response contract. Add tests for both modes.
+**Implemented:** explicit fail-closed local-only guard plus deferred MySQL adapter import. Integration tests bundle and execute the actual route, proving hosted, missing-opt-in, and remote-enabled requests return 404 without requesting a connection; loopback mode preserves response fields, denominator, integrity metrics, sample pairs, and connection release.
 
 ### F-03 — Shared auth, audit, and health paths are D1-backed
 
@@ -65,9 +65,9 @@ The migration plan and runtime access contract still describe broad runtime migr
 - [x] Existing authentication and `research.view` permission checks are unchanged.
 - [x] Research dashboard response contract, overlap calculation, consistency calculation, sorting, and sample truncation are covered by route-level D1 integration tests.
 - [x] Integration tests bundle and exercise the actual route/query code against ephemeral D1.
-- [ ] `app/api/verify/route.ts` is explicitly local-only or moved out of the hosted Worker route tree; hosted execution fails closed.
-- [ ] Local V4 research execution and its MySQL database remain unchanged and reproducible.
-- [ ] No hosted route imports `mysql2` or `lib/db.ts` (the remaining `/api/verify` research route is still MySQL-backed).
+- [x] `app/api/verify/route.ts` is explicitly local-only; hosted execution fails closed before requesting a MySQL connection.
+- [x] Local V4 launch command retains the dedicated MySQL database and explicitly sets `NAWASENA_RESEARCH_MODE=true` while binding Next to `127.0.0.1`; full experiment run remains unexecuted.
+- [ ] Generated OpenNext Worker artifact is inspected to prove no unintended MySQL adapter loading path is reachable/required in hosted execution.
 - [ ] `mysql2` remains installed until research-only scripts and route dependencies are cleanly separated.
 - [ ] Exact-SHA GitHub Actions quality gate passes.
 - [ ] No production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or `main` change is performed in this batch.
