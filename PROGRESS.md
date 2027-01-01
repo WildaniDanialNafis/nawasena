@@ -533,3 +533,15 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: exact-SHA CI pending.
 - Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
 - Next: inspect exact-SHA Actions and repair any additional evidence-backed failures.
+
+
+
+### NB-GO-029 — Fix reconciliation source scope in payment contract test
+- Date: 2027-01-01
+- Parent SHA: 3ed941d3cdf162827f297702cff88c8f2444d0182c892fb95fcffa99a9f550f5
+- Failure evidence: GitHub Actions run 53120591992, job 164494725993, exact SHA 3ed941d3cdf162827f297702cff88c8f2444d0182c892fb95fcffa99a9f550f5; lint failed in `tests/unit/payment-method-selection.test.mjs` with one unused `reconciliation` binding and seven undefined references (8 ESLint errors total).
+- Root cause: the `reconciliation` variable was declared inside a different test callback, so it was out of scope in the payment status synchronization test that asserted the extracted module's transition and SQL guards.
+- Repair: declare `reconciliation` from `app/payment/reconciliation.ts` within the test callback that uses it. No assertion, acceptance criterion, or runtime behavior was changed.
+- Validation: repair committed as fe2961d9629807ae1dc86d7ce60ce0960dc36bb43e0ce3eedf9d00728152744c; exact-SHA GitHub Actions pending.
+- Production safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
+- Next: inspect the new exact-SHA CI run and logs; continue only for additional evidence-backed failures.
