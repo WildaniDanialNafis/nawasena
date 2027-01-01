@@ -777,3 +777,24 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation boundary: this is exact-SHA CI and isolated local D1 integration evidence only. It does not establish production runtime behavior or live Midtrans compatibility.
 - Acceptance criteria remain unchanged. Final NB-GO-038 completion remains pending a second exact-SHA CI run after this append-only validation record.
 - Safety: no live Midtrans request, credentials access, production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
+
+
+### NB-GO-038 — Completion record
+- Date: 2027-01-01
+- Final verification commit: `85f955ae469fe389fb6cd37547df5c551bbbb92584cb0092fe099ed426d20222`.
+- GitHub Actions Run #125: `53134303376`; job `164537601966`; exact-SHA conclusion: SUCCESS.
+- All workflow steps passed: setup, checkout, Node setup, dependency installation, full source quality gate, post steps, and complete job.
+- Final test evidence:
+  - Unit tests: 144/144 passed.
+  - Isolated D1 integration: 9/9 passed.
+  - ESLint: 0 errors, 4 warnings.
+  - Next.js conventions: 56 source files passed.
+  - TypeScript passed.
+  - Static syntax and research sample validation passed.
+  - Next.js production build passed; 41 static pages generated.
+  - OpenNext Cloudflare build passed; `OpenNext build complete.`
+- Warnings retained for follow-up: two React modernization warnings, two unused eslint-disable directives, Node `punycode` and `url.parse()` deprecations, setup-node@v4 Node.js 20 runtime deprecation, and OpenNext Cloudflare middleware/Cache Components support warnings. No validation errors.
+- Acceptance criteria: all NB-GO-038 criteria satisfied by production-route integration tests, deterministic provider fixtures, ephemeral D1, log redaction assertions, and exact-SHA CI.
+- Status: **NB-GO-038 COMPLETE**. This confirms CI and isolated integration behavior only; it does not claim production deployment or live Midtrans verification.
+- Safety: main branch unchanged; no live Midtrans request, credentials access, production D1, remote migration, Wrangler preview/deploy, PR, merge, or release.
+- Next planned work: NB-GO-039 — audit payment notification signature/replay boundaries, payload validation and request-size handling, retaining the same isolated-test and exact-SHA evidence standard.
