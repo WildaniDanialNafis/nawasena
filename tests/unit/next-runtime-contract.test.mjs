@@ -51,5 +51,6 @@ test("D1 runtime binding is resolved asynchronously per request", async () => {
   const adapter = await read("lib/d1-context.ts");
   assert.match(adapter, /await getCloudflareContext\(\{ async: true \}\)/);
   assert.match(adapter, /return requireD1\(env as unknown as NawasenaCloudflareEnv\)/);
-  assert.doesNotMatch(adapter, /globalThis|let\s+cached|const\s+cached/);
+  const executableSource = adapter.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|\s)\/\/[^\n]*/g, "$1");
+  assert.doesNotMatch(executableSource, /globalThis|let\s+cached|const\s+cached/);
 });

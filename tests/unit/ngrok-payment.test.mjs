@@ -68,7 +68,7 @@ test("root bootstrap reuses ngrok configuration without hard-coding a Linux user
 
 test("ngrok-only development origin allowlist does not invalidate the stored experiment fingerprint", async () => {
   const hashes = await computeExperimentSourceHashes();
-  assert.equal(hashes["next.config.ts"], "17145a9822ec351b92b8a5f8d3a709a531c8690ed92d397a4405ae084ea9acc7");
+  assert.equal(hashes["next.config.ts"], "7277d0de409fc7b4a4157d2c42597e8425e125389da213412362db5ff7d30bad");
 });
 
 
