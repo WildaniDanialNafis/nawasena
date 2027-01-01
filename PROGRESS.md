@@ -245,3 +245,15 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation after repair: pending exact-commit CI; the failure was reproduced from the recorded CI log.
 - Safety: no remote D1 operation, Wrangler command, production migration, deployment, release, PR, or main-branch change.
 - Next step: rerun exact-SHA CI and inspect the runtime assertions and Cloudflare build.
+
+ 
+### NB-GO-011 — Execute D1 migration statements individually in Miniflare harness
+- Date: 2027-01-01
+- Candidate parent SHA: a36424cef3021e18b499e9e046f1b66cf67b2a74b0307d2b1ccfe43e73b365eb
+- Failure evidence: GitHub Actions run 53111704187, job 164466903388, step "Run full source quality gate". All 128 unit tests passed; D1 integration setup failed while applying migration 0001 with D1_EXEC_ERROR / SQLITE_ERROR "incomplete input" on the leading SQL comment.
+- Root cause: D1Database.exec() in the installed Miniflare D1 runtime expects a single SQL statement; the harness passed a complete multi-statement migration file, including comment-only lines, as one call.
+- Repair: strip SQL line-comment-only rows, split the migration source at statement terminators, and execute each non-empty statement sequentially against the ephemeral D1 database.
+- Migration source files remain unchanged; only test harness migration application changes.
+- Validation after repair: pending exact-commit CI.
+- Safety: no Wrangler configuration, remote D1, production database, migration deployment, release, PR, or main-branch operation.
+- Next step: run exact-SHA CI and inspect concurrency, rollback, cancellation, and Cloudflare build results.

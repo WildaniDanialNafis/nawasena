@@ -9,7 +9,15 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 async function applyMigration(db, path) {
   const sql = await readFile(resolve(root, path), "utf8");
-  await db.exec(sql);
+  const statements = sql
+    .replace(/^\s*--.*$/gm, "")
+    .split(";")
+    .map((statement) => statement.trim())
+    .filter(Boolean);
+
+  for (const statement of statements) {
+    await db.exec(statement);
+  }
 }
 
 /**
