@@ -2,12 +2,15 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createStandalonePool } from "../../scripts/db-config.mjs";
+import { assertLocalResearchDbHost, readResearchIdentity } from "./local-db-identity.mjs";
 
 const REQUIRED_DB = "hotel_booking_research_v4";
 const datasetPath = resolve(process.argv[2] || "research/v4/data/sample/dataset.json");
 if (process.env.DB_NAME !== REQUIRED_DB) {
   throw new Error(`REFUSED: DB_NAME must be exactly ${REQUIRED_DB}; received ${process.env.DB_NAME || "(unset)"}. This loader deletes bookings and is research-only.`);
 }
+
+assertLocalResearchDbHost();
 
 const dataset = JSON.parse(await readFile(datasetPath, "utf8"));
 if (dataset.synthetic !== true || !dataset.dataset_id || !Array.isArray(dataset.rooms) || !Array.isArray(dataset.guests) || !Array.isArray(dataset.baseline_bookings)) {
@@ -32,6 +35,7 @@ try {
   connection = await pool.getConnection();
   const [dbRows] = await connection.query("SELECT DATABASE() AS db_name");
   if (dbRows[0]?.db_name !== REQUIRED_DB) throw new Error("Connected database does not match the research-only database guard.");
+  await readResearchIdentity(connection);
   const [roomTypeTables] = await connection.query("SHOW TABLES LIKE 'research_v4_room_types'");
   if (roomTypeTables.length !== 1) throw new Error("Research schema is missing; run research/v4/prepare-database.sh first.");
 

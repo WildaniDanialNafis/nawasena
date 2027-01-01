@@ -12,3 +12,33 @@ export async function readResearchIdentity(db) {
   }
   return createHash("sha256").update(RESEARCH_DB).update("\0").update(row.server_uuid.toLowerCase()).digest("hex");
 }
+
+export function assertLocalResearchDbHost(env = process.env) {
+  if (!["localhost", "127.0.0.1", "::1"].includes(env.DB_HOST || "127.0.0.1")) {
+    throw new Error("REFUSED: research database host must be loopback.");
+  }
+}
+
+const researchSourcePaths = [
+  "research/v4/local-server.mjs",
+  "research/v4/local-api.mjs",
+  "research/v4/local-db-identity.mjs",
+  "research/v4/local-verify.mjs",
+];
+const isDigest = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+
+export function assertCapturedResearchIdentity(profile, sourceManifest, environment) {
+  const identity = environment.database?.identity_sha256;
+  if (!isDigest(identity) || profile.environment?.database?.identity_sha256 !== identity) {
+    throw new Error("research runtime database identity is missing or inconsistent.");
+  }
+  if (environment.application?.node_env !== "production" || profile.environment?.application?.node_env !== "production") {
+    throw new Error("research runtime was not recorded as production mode.");
+  }
+  for (const path of researchSourcePaths) {
+    const hash = profile.source_sha256?.[path];
+    if (!isDigest(hash) || sourceManifest.source_sha256?.[path] !== hash || environment.source_sha256?.[path] !== hash) {
+      throw new Error("missing or inconsistent isolated research source hash: " + path);
+    }
+  }
+}

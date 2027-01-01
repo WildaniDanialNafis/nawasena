@@ -8,6 +8,7 @@ import { buildTrialSchedule, buildWorkloadRequests } from "../../research/v4/lib
 import { compareBookingRows, consistencyPercent, percentile } from "../../research/v4/lib/metrics.mjs";
 import { confidenceInterval95, sampleStandardDeviation, summarizeTrials } from "../../research/v4/lib/statistics.mjs";
 import { parseCsv, stringifyCsv } from "../../research/v4/lib/csv.mjs";
+import { assertLocalResearchDbHost, assertCapturedResearchIdentity } from "../../research/v4/local-db-identity.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (path) => readFile(resolve(root, path), "utf8");
@@ -174,4 +175,58 @@ test("dataset manifests are checksummed and the generator does not label data as
   assert.match(validator, /baseline contains/);
   assert.match(protocol, /bukan rekaman pelanggan/);
   assert.match(protocol, /Threats to validity/);
+});
+
+test("research seed and preparation reject remote DB hosts before destructive work", async () => {
+  for (const host of [undefined, "localhost", "127.0.0.1", "::1"]) {
+    assert.doesNotThrow(() => assertLocalResearchDbHost({ DB_HOST: host }));
+  }
+  for (const host of ["example.invalid", "192.0.2.1", "0.0.0.0"]) {
+    assert.throws(() => assertLocalResearchDbHost({ DB_HOST: host }), /loopback/);
+  }
+  const seed = await read("research/v4/seed-research-db.mjs");
+  const hostGuard = seed.indexOf("assertLocalResearchDbHost();");
+  assert.ok(hostGuard >= 0 && hostGuard < seed.indexOf("const pool = createStandalonePool()"));
+  const identityGuard = seed.indexOf("await readResearchIdentity(connection);");
+  assert.ok(identityGuard >= 0 && identityGuard < seed.indexOf("await connection.beginTransaction()"));
+  const prepare = await read("research/v4/prepare-database.sh");
+  const prepareGuard = prepare.indexOf("assertLocalResearchDbHost();");
+  assert.ok(prepareGuard >= 0 && prepareGuard < prepare.indexOf("sudo mysql --protocol=SOCKET"));
+  assert.doesNotMatch(prepare, /(?:^|\|\s*)sudo mysql(?! --protocol=SOCKET --host=localhost)/m);
+});
+
+test("new V4 evidence requires matching database identity and isolated runtime source hashes", () => {
+  const source = Object.fromEntries(["local-server", "local-api", "local-db-identity", "local-verify"]
+    .map((name) => ["research/v4/" + name + ".mjs", "a".repeat(64)]));
+  const environment = { database: { identity_sha256: "b".repeat(64) },
+    application: { node_env: "production" }, source_sha256: source };
+  const profile = { environment: structuredClone(environment), source_sha256: { ...source } };
+  const manifest = { source_sha256: { ...source } };
+  assert.doesNotThrow(() => assertCapturedResearchIdentity(profile, manifest, environment));
+  const wrong = structuredClone(environment);
+  wrong.database.identity_sha256 = "c".repeat(64);
+  assert.throws(() => assertCapturedResearchIdentity(profile, manifest, wrong), /identity/);
+  const missing = structuredClone(manifest);
+  delete missing.source_sha256["research/v4/local-api.mjs"];
+  assert.throws(() => assertCapturedResearchIdentity(profile, missing, environment), /source hash/);
+  const development = structuredClone(environment);
+  development.application.node_env = "development";
+  assert.throws(() => assertCapturedResearchIdentity(profile, manifest, development), /production mode/);
+});
+
+test("V4 does not require historical V3 observations and retains mandatory final analysis validation", async () => {
+  const suite = await read("research/v4/run-experiment-suite.sh");
+  const validator = await read("research/v4/validate-run.mjs");
+  const pkg = JSON.parse(await read("package.json"));
+  assert.equal(pkg.scripts["test:results"], "node tests/scripts/validate-results.mjs");
+  assert.doesNotMatch(suite, /^\s*npm run test:results\s*$/m);
+  assert.match(suite, /npm run quality:all/);
+  const first = suite.indexOf('node research/v4/validate-run.mjs "$RUN_DIR"');
+  const analysis = suite.indexOf('node research/v4/analyze-results.mjs "$RUN_DIR"');
+  const final = suite.indexOf('node research/v4/validate-run.mjs "$RUN_DIR" --require-analysis');
+  assert.ok(first >= 0 && first < analysis && analysis < final);
+  assert.match(validator, /assertCapturedResearchIdentity\(profile, sourceManifest, environmentFile\)/);
+  assert.match(validator, /analysis manifest is required after analysis/);
+  assert.match(validator, /analysis manifest lacks hash/);
+  assert.match(validator, /s2 contains an overlap pair/);
 });

@@ -3,8 +3,10 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import { parseCsv } from "./lib/csv.mjs";
+import { assertCapturedResearchIdentity } from "./local-db-identity.mjs";
 
 const runDir = resolve(process.argv[2] || "research/v4/runs/latest");
+const requireAnalysis = process.argv.slice(3).includes("--require-analysis");
 const fail = (message) => { throw new Error(`RESEARCH RUN VALIDATION FAILED: ${message}`); };
 const readJson = async (path) => JSON.parse(await readFile(path, "utf8"));
 const sha256File = async (path) => createHash("sha256").update(await readFile(path)).digest("hex");
@@ -98,6 +100,8 @@ for (const [sourcePath, hash] of Object.entries(profile.source_sha256 || {})) {
   if (sourceManifest.source_sha256?.[sourcePath] !== hash) fail(`source-manifest mismatch for ${sourcePath}.`);
 }
 const environmentFile = await readJson(environmentPath);
+try { assertCapturedResearchIdentity(profile, sourceManifest, environmentFile); }
+catch (cause) { fail(cause.message); }
 if (environmentFile.database?.database_name !== "hotel_booking_research_v4") fail("environment did not capture the isolated research database.");
 if (!/^8\./.test(String(environmentFile.database?.mysql_version || ""))) fail("completed run did not use the required MySQL 8.x environment.");
 const capturedSqlModes = String(environmentFile.database?.sql_mode || "").split(",");
@@ -112,9 +116,22 @@ for (const relative of ["research/v4/THESIS-PROTOCOL.md", "research/v4/DATA-DICT
 }
 // If analysis outputs exist, verify their non-circular manifest too. The first
 // validation pass is intentionally allowed before analysis has been generated.
-const analysisManifest = await readJson(resolve(runDir, "analysis-manifest.json")).catch(() => null);
+const analysisManifest = await readJson(resolve(runDir, "analysis-manifest.json")).catch((cause) => {
+  if (cause.code === "ENOENT" && !requireAnalysis) return null;
+  fail("analysis manifest missing or unreadable.");
+});
+if (requireAnalysis && !analysisManifest) fail("analysis manifest is required after analysis.");
 if (analysisManifest) {
   if (analysisManifest.run_id !== profile.run_id || analysisManifest.analysis_version !== "4.0.0") fail("analysis manifest does not match this V4 run.");
+  for (const [kind, names] of [
+    ["input_sha256", ["run-manifest.json", "trial-level.csv", "request-level.csv"]],
+    ["output_sha256", ["summary.csv", "paired-contrasts.csv", "analysis-report.md"]],
+  ]) {
+    for (const name of names) {
+      const hash = analysisManifest[kind]?.[name];
+      if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) fail("analysis manifest lacks hash for " + name);
+    }
+  }
   for (const [name, expected] of Object.entries(analysisManifest.input_sha256 || {})) {
     if (await sha256File(resolve(runDir, name)) !== expected) fail(`analysis input hash mismatch: ${name}.`);
   }

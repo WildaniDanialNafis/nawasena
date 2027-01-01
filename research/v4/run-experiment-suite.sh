@@ -57,9 +57,10 @@ printf 'This suite uses explicitly synthetic data and the optimized production s
 printf 'Only the isolated research database will be reseeded. The hotel_booking database is not the target.\n'
 printf 'Full thesis profile: 1,350 trials / 97,470 request attempts. Pilot profile: 24 trials.\n\n'
 
-# Run static/legacy checks before creating the isolated dataset.
+# Run source checks before creating the isolated V4 dataset. The separate
+# V3 benchmark validator (npm run test:results) requires historical observations
+# and their matching source revision; never use it as evidence for a V4 run.
 npm run quality:all
-npm run test:results
 
 bash research/v4/prepare-database.sh
 BASE_DATE="$(date -u +%F)"
@@ -109,7 +110,7 @@ export RESEARCH_DATASET_JSON="$DATASET_DIR/dataset.json"
 node --env-file=.env research/v4/run-experiment.mjs
 node research/v4/validate-run.mjs "$RUN_DIR"
 node research/v4/analyze-results.mjs "$RUN_DIR"
-node research/v4/validate-run.mjs "$RUN_DIR"
+node research/v4/validate-run.mjs "$RUN_DIR" --require-analysis
 
 printf '\nRESEARCH RUN FINISHED. Artifacts: %s\n' "$RUN_DIR"
 printf 'The suite is complete only if run-manifest.json reports status=completed and validate-run.mjs passed.\n'
