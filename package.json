@@ -1,0 +1,66 @@
+{
+  "name": "nawasena-stay",
+  "version": "4.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "bash scripts/dev-with-ngrok.sh",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint && node scripts/check-next-conventions.mjs",
+    "db:seed": "node --env-file=.env scripts/seed-db.mjs",
+    "db:reset": "node --env-file=.env scripts/reset-db.mjs",
+    "test:functional": "node --test tests/functional/*.test.mjs",
+    "test:load": "node --env-file=.env tests/scripts/load-test.mjs",
+    "test:load:quick": "REPEATS=1 USERS=10 MODES=s0,s1,s2 PATTERNS=hotspot,acak node --env-file=.env tests/scripts/load-test.mjs",
+    "test:seed": "node --test tests/unit/seed-data.test.mjs",
+    "test:metrics": "node --test tests/unit/load-metrics.test.mjs",
+    "test:results": "node tests/scripts/validate-results.mjs",
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "quality:all": "npm run lint && npm run typecheck && npm run test:unit && node --check scripts/smoke-test.mjs && node --check scripts/db-config.mjs && node --check scripts/seed-db.mjs && node --check scripts/reset-db.mjs && node --check research/v4/generate-dataset.mjs && node --check research/v4/validate-dataset.mjs && node --check research/v4/seed-research-db.mjs && node --check research/v4/run-experiment.mjs && node --check research/v4/validate-run.mjs && node --check research/v4/analyze-results.mjs && node --check research/v4/lib/experiment-design.mjs && node --check research/v4/lib/metrics.mjs && node --check research/v4/lib/statistics.mjs && node --check research/v4/lib/csv.mjs && bash -n research/v4/prepare-database.sh && bash -n research/v4/run-experiment-suite.sh && node --check tests/functional/booking-interval.test.mjs && node --check tests/scripts/experiment-source-files.mjs && node --check tests/scripts/load-test.mjs && node --check tests/scripts/load-metrics.mjs && node --check tests/scripts/validate-results.mjs && npm run research:validate-sample && npm run build && npm run cf:build",
+    "dev:local": "next dev",
+    "health:check": "node --test tests/unit/v4-release.test.mjs tests/unit/research-v4.test.mjs",
+    "smoke:local": "node scripts/smoke-test.mjs",
+    "test:research:unit": "node --test tests/unit/research-v4.test.mjs",
+    "research:generate-sample": "node research/v4/generate-dataset.mjs --output research/v4/data/sample",
+    "research:validate-sample": "node research/v4/validate-dataset.mjs research/v4/data/sample/dataset.json",
+    "research:pilot": "RESEARCH_PROFILE=pilot bash research/v4/run-experiment-suite.sh",
+    "research:thesis": "RESEARCH_PROFILE=thesis bash research/v4/run-experiment-suite.sh",
+    "research:validate-run": "node research/v4/validate-run.mjs",
+    "research:analyze": "node research/v4/analyze-results.mjs",
+    "design:tokens:audit": "node scripts/audit-design-tokens.mjs",
+    "cf:build": "opennextjs-cloudflare build",
+    "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "cf:typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
+  },
+  "dependencies": {
+    "@opennextjs/cloudflare": "^1.21.2",
+    "mysql2": "^3.27.0",
+    "next": "16.5.3",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "@eslint-react/eslint-plugin": "5.27.2",
+    "@eslint/js": "10.0.1",
+    "@tailwindcss/turbopack": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "10.12.0",
+    "eslint-plugin-react-a11y": "2.5.3",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.13.0",
+    "tailwindcss": "^4",
+    "typescript": "^5",
+    "typescript-eslint": "8.71.1",
+    "wrangler": "^4.177.0"
+  },
+  "engines": {
+    "node": "^22.13.0 || >=24.0.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261217.1": true
+  }
+}

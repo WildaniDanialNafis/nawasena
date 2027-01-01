@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const read = (path) => readFile(resolve(root, path), "utf8");
+
+test("D1 booking model enforces half-open room-night claims atomically", async () => {
+  const helper = await read("lib/d1-booking.ts");
+  const migration = await read("db/d1/migrations/0002_booking_night_claims.sql");
+  assert.match(helper, /bookingStayDates/);
+  assert.match(helper, /cursor < end\.getTime\(\)/);
+  assert.match(helper, /d1Batch\(db, buildConfirmedBookingStatements/);
+  assert.match(helper, /last_insert_rowid\(\)/);
+  assert.match(helper, /booking_night_claims/);
+  assert.match(helper, /cancelConfirmedBooking/);
+  assert.match(migration, /PRIMARY KEY \(room_id, stay_date\)/);
+  assert.match(migration, /UNIQUE \(booking_id, stay_date\)/);
+  assert.match(migration, /WHERE status = 'confirmed'/);
+  assert.match(migration, /date\(stay_date, '\+1 day'\) < check_out/);
+});
+
+test("D1 booking cancellation releases room-night claims in the same atomic batch", async () => {
+  const helper = await read("lib/d1-booking.ts");
+  const cancel = helper.slice(helper.indexOf("export async function cancelConfirmedBooking"));
+  assert.match(cancel, /d1Batch\(db, \[/);
+  assert.match(cancel, /UPDATE bookings SET status = 'cancelled'/);
+  assert.match(cancel, /DELETE FROM booking_night_claims/);
+  assert.match(cancel, /EXISTS \(SELECT 1 FROM bookings/);
+});
