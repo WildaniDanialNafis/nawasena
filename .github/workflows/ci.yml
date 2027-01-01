@@ -31,3 +31,11 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Run full source quality gate
         run: npm run quality:all
+      - name: Upload OpenNext runtime bundle for white-box audit
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nawasena-opennext-runtime-${{ github.sha }}
+          path: .open-next/
+          if-no-files-found: error
+          retention-days: 7
