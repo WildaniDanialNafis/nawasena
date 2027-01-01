@@ -401,6 +401,99 @@ test("production notification route returns retryable 500 for unsupported charge
 });
 
 
+test("duplicate production webhook deliveries keep refund ledger idempotent", async (t) => {
+  const harness = await createD1BookingHarness();
+  t.after(() => harness.dispose());
+  const { db, userId, roomId, createConfirmedBooking, notificationPost } = harness;
+  const bookingId = await createConfirmedBooking(db, {
+    userId, roomId, checkIn: "2027-04-21", checkOut: "2027-04-23",
+  });
+  const orderId = "NWS-DUPLICATE-WEBHOOK-001";
+  await db.prepare(
+    "INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'paid', 'settlement')",
+  ).bind(bookingId, orderId, 1300000).run();
+
+  const signatureSecret = "integration-signature-secret";
+  const signedFields = { order_id: orderId, status_code: "200", gross_amount: "1300000.00" };
+  const payload = {
+    ...signedFields,
+    merchant_id: "G123456789",
+    signature_key: createHash("sha512")
+      .update(`${signedFields.order_id}${signedFields.status_code}${signedFields.gross_amount}${signatureSecret}`)
+      .digest("hex"),
+  };
+  const envKeys = [
+    "MIDTRANS_MERCHANT_ID", "MIDTRANS_CLIENT_KEY", "MIDTRANS_SERVER_KEY",
+    "MIDTRANS_SIGNATURE_SECRET_KEY", "MIDTRANS_IS_PRODUCTION",
+    "NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION",
+  ];
+  const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  const previousFetch = globalThis.fetch;
+  const previousDb = globalThis.__NAWASENA_TEST_D1;
+  let providerCalls = 0;
+  try {
+    process.env.MIDTRANS_MERCHANT_ID = "G123456789";
+    process.env.MIDTRANS_CLIENT_KEY = "SB-Mid-client-integration";
+    process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-integration";
+    process.env.MIDTRANS_SIGNATURE_SECRET_KEY = signatureSecret;
+    process.env.MIDTRANS_IS_PRODUCTION = "false";
+    process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION = "false";
+    globalThis.__NAWASENA_TEST_D1 = db;
+    globalThis.fetch = async (url) => {
+      providerCalls += 1;
+      assert.equal(String(url), `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(orderId)}/status`);
+      return new Response(JSON.stringify({
+        order_id: orderId,
+        merchant_id: "G123456789",
+        gross_amount: "1300000.00",
+        transaction_status: "partial_refund",
+        transaction_id: "provider-tx-duplicate",
+        refund_amount: 300000,
+        refunds: [{ refund_key: "provider-refund-stable-001", refund_amount: 300000, reason: "guest_request" }],
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+
+    const deliver = () => notificationPost(new Request("https://nawasena.test/api/payment/notification", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    }));
+    const first = await deliver();
+    const second = await deliver();
+    assert.equal(first.status, 200);
+    assert.equal(second.status, 200);
+    assert.equal(providerCalls, 2, "each delivery must re-fetch authoritative provider status");
+
+    const payment = await db.prepare(
+      "SELECT status, provider_status, refund_amount FROM payment_transactions WHERE order_id=?",
+    ).bind(orderId).first();
+    assert.deepEqual(payment, {
+      status: "partially_refunded",
+      provider_status: "partial_refund",
+      refund_amount: 300000,
+    });
+    const events = await db.prepare(
+      "SELECT provider_refund_key, amount, COUNT(*) OVER () AS total FROM payment_refund_events WHERE payment_id=(SELECT id FROM payment_transactions WHERE order_id=?)",
+    ).bind(orderId).all();
+    assert.equal(events.results.length, 1, "duplicate deliveries must not duplicate provider refund events");
+    assert.equal(events.results[0].provider_refund_key.length, 64);
+    assert.equal(events.results[0].amount, 300000);
+    const booking = await db.prepare("SELECT status FROM bookings WHERE id=?").bind(bookingId).first();
+    const claims = await db.prepare("SELECT COUNT(*) AS count FROM booking_night_claims WHERE booking_id=?").bind(bookingId).first();
+    assert.equal(booking.status, "confirmed");
+    assert.equal(claims.count, 2);
+  } finally {
+    for (const key of envKeys) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+    globalThis.fetch = previousFetch;
+    if (previousDb === undefined) delete globalThis.__NAWASENA_TEST_D1;
+    else globalThis.__NAWASENA_TEST_D1 = previousDb;
+  }
+});
+
+
 test("production notification route returns 503 for transient Midtrans rate limiting without mutating D1", async (t) => {
   const harness = await createD1BookingHarness();
   t.after(() => harness.dispose());
@@ -440,12 +533,15 @@ test("production notification route returns 503 for transient Midtrans rate limi
     globalThis.__NAWASENA_TEST_D1 = db;
     globalThis.fetch = async (url) => {
       assert.equal(String(url), `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(orderId)}/status`);
-      return new Response(JSON.stringify({ message: "rate limited fixture" }), {
+      return new Response(JSON.stringify({ message: "PII-LOG-SENTINEL customer@example.invalid secret-provider-detail" }), {
         status: 429,
         headers: { "content-type": "application/json" },
       });
     };
-
+    const capturedLogs = [];
+    const previousConsoleError = console.error;
+    console.error = (...args) => capturedLogs.push(args.map((value) => typeof value === "string" ? value : JSON.stringify(value)).join(" "));
+    
     const response = await notificationPost(new Request("https://nawasena.test/api/payment/notification", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -456,6 +552,13 @@ test("production notification route returns 503 for transient Midtrans rate limi
       success: false,
       message: "Payment provider is temporarily unavailable; retry notification.",
     });
+    assert.equal(capturedLogs.length, 1);
+    const logText = capturedLogs.join(" ");
+    for (const secret of ["PII-LOG-SENTINEL", "customer@example.invalid", "secret-provider-detail", orderId, payload.signature_key]) {
+      assert.equal(logText.includes(secret), false, `logs must not contain sensitive marker: ${secret}`);
+    }
+    assert.match(logText, /429/);
+    assert.match(logText, /retryable/);
 
     const payment = await db.prepare(
       "SELECT status, provider_status, last_checked_at, refund_amount FROM payment_transactions WHERE order_id=?",
@@ -477,6 +580,7 @@ test("production notification route returns 503 for transient Midtrans rate limi
       else process.env[key] = previousEnv[key];
     }
     globalThis.fetch = previousFetch;
+    console.error = previousConsoleError;
     if (previousDb === undefined) delete globalThis.__NAWASENA_TEST_D1;
     else globalThis.__NAWASENA_TEST_D1 = previousDb;
   }
