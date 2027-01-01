@@ -798,3 +798,21 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Status: **NB-GO-038 COMPLETE**. This confirms CI and isolated integration behavior only; it does not claim production deployment or live Midtrans verification.
 - Safety: main branch unchanged; no live Midtrans request, credentials access, production D1, remote migration, Wrangler preview/deploy, PR, merge, or release.
 - Next planned work: NB-GO-039 — audit payment notification signature/replay boundaries, payload validation and request-size handling, retaining the same isolated-test and exact-SHA evidence standard.
+
+
+### Nawasena Runtime Completion Audit — source boundary findings
+- Date: 2027-01-01
+- Baseline: `5a03ed68d8b2300c6393ecdd6b8954984273c300ab00435e07adfa77966758f5`; audit performed on `devtrack/go-by-code`.
+- Scope: source-level review of runtime database boundaries and migration documentation. No production/staging database, Cloudflare account, secrets, or provider credentials were accessed.
+- Confirmed D1-backed shared paths: `lib/admin-auth.ts` (session/RBAC), `lib/audit-log.ts`, and `app/api/health/route.ts`. `app/api/reset/route.ts` uses D1 seed reset behind `ENABLE_TEST_RESET=true`.
+- Confirmed remaining MySQL-backed API routes:
+  1. `app/api/admin/research/route.ts`: admin identity/permission checks use D1, but research dashboard queries use `mysql2/promise` and `lib/db.ts:getPool()`.
+  2. `app/api/verify/route.ts`: research verification queries use MySQL pool; this is part of the local V4 research execution boundary and must not be exposed as an enabled hosted Worker route.
+- Decision: migrate admin research dashboard reads to request-scoped D1; preserve the V4 research database/engine and enforce a fail-closed local-only boundary for `/api/verify`. Do not remove `mysql2` until all hosted imports are gone and research scripts have a deliberate dependency strategy.
+- Artifacts: created `docs/RUNTIME-COMPLETION-AUDIT.md`; updated `docs/D1-RUNTIME-ACCESS-CONTRACT.md` to describe the actual remaining routes and next acceptance criteria.
+- Audit criteria: exact route/import identification; classify each route as hosted runtime or local research; preserve admin authorization and research protocol; define D1 parity tests and local-only verification safeguards; no live/production operations.
+- Validation: source inspection only. No code behavior change, no local test, no D1 migration execution, no Wrangler command, no deployment. The audit does not establish runtime or staging readiness.
+- Commits: audit document `2c379526074c268c92a086d763c772a2370794cba93d9c1e073a7534357795e1`; runtime contract update `c560de58c86fca8d00a65b412a9f3292db1a7bc7f4287287b37fae5ae824e2a7`.
+- Roadmap delta: runtime audit moved from proposed to documented; hosted MySQL removal and staging validation remain incomplete.
+- Next implementation batch: convert `app/api/admin/research/route.ts` to D1, then isolate `app/api/verify/route.ts` from Worker execution with local V4 compatibility tests.
+- Safety: `main` unchanged; no PR, merge, release, production D1, remote migration, live Midtrans request, Wrangler preview/deploy, or Cloudflare resource operation.
