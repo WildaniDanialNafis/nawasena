@@ -203,7 +203,7 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Safety: no D1 migration, local/remote database operation, Wrangler preview, deployment, release, merge, PR, or main-branch change.
 - Next step: inspect exact-SHA GitHub Actions; repair failures from logs, then add isolated local D1 integration/concurrency evidence.
 
- 
+
 ### NB-GO-009 — Add isolated D1 booking runtime and concurrency integration
 - Date: 2027-01-01
 - Candidate parent SHA: 48abd10561e9bcc34ff52485a09533f12cc8abbc2e1e3a6d07caef75a0b86b10
@@ -234,3 +234,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
   - Production D1, remote migrations, Wrangler preview, deployment, release, PR, and main branch: NOT TOUCHED.
 - Roadmap delta: isolated D1 runtime/concurrency test IMPLEMENTED / VALIDATION PENDING; runtime GO remains pending execution evidence.
 - Next step: run the exact-SHA CI workflow, inspect logs, repair failures, and rerun until the acceptance gate is green.
+
+ 
+### NB-GO-010 — Repair Miniflare 5 worker configuration from CI failure evidence
+- Date: 2027-01-01
+- Candidate parent SHA: 81428a83fc6c1774030939ccc8e63b3144a27dc270ee8deba510bbd118262fb8
+- Failure evidence: GitHub Actions run 53111571322, job 164466485689, step "Run full source quality gate". The existing 128 unit tests passed; the new integration test failed during Miniflare construction with ERR_VALIDATION: legacy top-level keys "script", "modules", "compatibilityDate", and "d1Databases" are no longer accepted by the installed Miniflare 5 API.
+- Root cause: harness used the pre-v5 single-worker constructor shape despite Miniflare 5 being installed.
+- Repair: switch to the Miniflare 5 workers[] configuration, define the entrypoint module in config.manifest, and declare DB as a typed D1 binding in config.env. The test remains ephemeral and independent of wrangler.jsonc.
+- Validation after repair: pending exact-commit CI; the failure was reproduced from the recorded CI log.
+- Safety: no remote D1 operation, Wrangler command, production migration, deployment, release, PR, or main-branch change.
+- Next step: rerun exact-SHA CI and inspect the runtime assertions and Cloudflare build.

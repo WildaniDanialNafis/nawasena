@@ -20,10 +20,24 @@ async function applyMigration(db, path) {
 export async function createD1BookingHarness() {
   const tempDir = await mkdtemp(join(tmpdir(), "nawasena-d1-booking-"));
   const miniflare = new Miniflare({
-    script: "export default { fetch() { return new Response('test'); } };",
-    modules: true,
-    compatibilityDate: "2026-12-30",
-    d1Databases: { DB: "nawasena-booking-integration-test" },
+    workers: [{
+      config: {
+        name: "nawasena-d1-booking-test",
+        compatibilityDate: "2026-12-30",
+        manifest: {
+          mainModule: "index.mjs",
+          modules: {
+            "index.mjs": {
+              type: "esm",
+              contents: "export default { fetch() { return new Response('test'); } };",
+            },
+          },
+        },
+        env: {
+          DB: { type: "d1", id: "nawasena-booking-integration-test" },
+        },
+      },
+    }],
   });
 
   try {
