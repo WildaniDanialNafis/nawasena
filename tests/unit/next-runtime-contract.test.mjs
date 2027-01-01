@@ -7,7 +7,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (path) => readFile(resolve(root, path), "utf8");
 test("admin shell keeps protected route children in the render tree while the session gate is shown", async () => {
   const shell = await read("app/admin/admin-shell.tsx");
-  assert.match(shell, /const gateActive = checking \|\| !admin/); assert.match(shell, /className=\{\`admin-app-shell\$\{gateActive \? " is-auth-gated" : ""\}\`\} aria-hidden=\{gateActive\} inert=\{gateActive\}/); assert.match(shell, /<main className="admin-content">\{children\}<\/main>/); assert.doesNotMatch(shell, /if \(checking\) return/); assert.doesNotMatch(shell, /if \(!admin\) return/);
+  assert.match(shell, /const gateActive = checking \|\| !admin/); assert.match(shell, /className=\{`admin-app-shell\$\{gateActive \? " is-auth-gated" : ""\}`\} aria-hidden=\{gateActive\} inert=\{gateActive\}/); assert.match(shell, /<main className="admin-content">\{children\}<\/main>/); assert.doesNotMatch(shell, /if \(checking\) return/); assert.doesNotMatch(shell, /if \(!admin\) return/);
 });
 test("root layout declares smooth scrolling to Next.js", async () => assert.match(await read("app/layout.tsx"), /<html lang="id" data-scroll-behavior="smooth">/));
 test("private GET APIs explicitly depend on the incoming request before authentication", async () => {
