@@ -6,7 +6,27 @@ function percent(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/**
+ * The MySQL verifier is retained only for the isolated Research V4 process.
+ * Both an explicit runner opt-in and a loopback request origin are required.
+ * This guard executes before importing/using a connection at request time.
+ */
+function isLocalResearchRequest(request: Request): boolean {
+  if (process.env.NAWASENA_RESEARCH_MODE !== "true") return false;
+  if (process.env.NAWASENA_ALLOW_REMOTE_RESEARCH === "true") return false;
+
+  const hostname = new URL(request.url).hostname;
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
+}
+
 export async function GET(request: Request) {
+  if (!isLocalResearchRequest(request)) {
+    return NextResponse.json(
+      { success: false, message: "Endpoint verifikasi hanya tersedia untuk Research V4 lokal." },
+      { status: 404, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   const url = new URL(request.url);
   const acceptedParameter = url.searchParams.get("accepted");
   let acceptedDenominator: number | undefined;
@@ -42,10 +62,6 @@ export async function GET(request: Request) {
     const [countRows] = await connection.execute<RowDataPacket[]>(
       "SELECT COUNT(*) AS confirmed_count FROM bookings WHERE status = 'confirmed'",
     );
-
-    // Integrity is deliberately measured separately from interval overlap:
-    // s0/s1 are expected to violate the no-overlap business rule, but their
-    // rows can still be persisted faithfully and satisfy relational integrity.
     const [integrityRows] = await connection.execute<RowDataPacket[]>(
       `SELECT COUNT(*) AS total_count,
               COALESCE(SUM(CASE
@@ -82,7 +98,6 @@ export async function GET(request: Request) {
       confirmed_booking_count: confirmedCount,
       double_booking_denominator: denominator,
       double_booking_rate_percent: doubleBookingRate,
-      // Independent relational/date integrity metric; does not reuse overlap rate.
       consistency_percent: consistency,
       total_booking_count: totalBookingCount,
       invalid_booking_count: invalidBookingCount,
@@ -91,12 +106,12 @@ export async function GET(request: Request) {
         booking_b_id: Number(pair.booking_b_id),
       })),
       sample_pairs_truncated: pairs.length > 100,
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("GET /api/verify failed:", error);
     return NextResponse.json(
       { success: false, message: "Gagal memverifikasi konsistensi pemesanan." },
-      { status: 500 },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   } finally {
     connection?.release();
