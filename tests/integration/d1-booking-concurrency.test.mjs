@@ -399,3 +399,85 @@ test("production notification route returns retryable 500 for unsupported charge
     else globalThis.__NAWASENA_TEST_D1 = previousDb;
   }
 });
+
+
+test("production notification route returns 503 for transient Midtrans rate limiting without mutating D1", async (t) => {
+  const harness = await createD1BookingHarness();
+  t.after(() => harness.dispose());
+  const { db, userId, roomId, createConfirmedBooking, notificationPost } = harness;
+  const bookingId = await createConfirmedBooking(db, {
+    userId, roomId, checkIn: "2027-04-18", checkOut: "2027-04-20",
+  });
+  const orderId = "NWS-TRANSIENT-WEBHOOK-001";
+  await db.prepare(
+    "INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'pending', 'pending')",
+  ).bind(bookingId, orderId, 1300000).run();
+
+  const signatureSecret = "integration-signature-secret";
+  const signedFields = { order_id: orderId, status_code: "200", gross_amount: "1300000.00" };
+  const payload = {
+    ...signedFields,
+    merchant_id: "G123456789",
+    signature_key: createHash("sha512")
+      .update(`${signedFields.order_id}${signedFields.status_code}${signedFields.gross_amount}${signatureSecret}`)
+      .digest("hex"),
+  };
+  const envKeys = [
+    "MIDTRANS_MERCHANT_ID", "MIDTRANS_CLIENT_KEY", "MIDTRANS_SERVER_KEY",
+    "MIDTRANS_SIGNATURE_SECRET_KEY", "MIDTRANS_IS_PRODUCTION",
+    "NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION",
+  ];
+  const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
+  const previousFetch = globalThis.fetch;
+  const previousDb = globalThis.__NAWASENA_TEST_D1;
+  try {
+    process.env.MIDTRANS_MERCHANT_ID = "G123456789";
+    process.env.MIDTRANS_CLIENT_KEY = "SB-Mid-client-integration";
+    process.env.MIDTRANS_SERVER_KEY = "SB-Mid-server-integration";
+    process.env.MIDTRANS_SIGNATURE_SECRET_KEY = signatureSecret;
+    process.env.MIDTRANS_IS_PRODUCTION = "false";
+    process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION = "false";
+    globalThis.__NAWASENA_TEST_D1 = db;
+    globalThis.fetch = async (url) => {
+      assert.equal(String(url), `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(orderId)}/status`);
+      return new Response(JSON.stringify({ message: "rate limited fixture" }), {
+        status: 429,
+        headers: { "content-type": "application/json" },
+      });
+    };
+
+    const response = await notificationPost(new Request("https://nawasena.test/api/payment/notification", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    }));
+    assert.equal(response.status, 503, "transient provider rate limiting must request notification retry");
+    assert.deepEqual(await response.json(), {
+      success: false,
+      message: "Payment provider is temporarily unavailable; retry notification.",
+    });
+
+    const payment = await db.prepare(
+      "SELECT status, provider_status, last_checked_at, refund_amount FROM payment_transactions WHERE order_id=?",
+    ).bind(orderId).first();
+    assert.deepEqual(payment, {
+      status: "pending", provider_status: "pending", last_checked_at: null, refund_amount: 0,
+    });
+    const refundEvents = await db.prepare(
+      "SELECT COUNT(*) AS count FROM payment_refund_events WHERE payment_id=(SELECT id FROM payment_transactions WHERE order_id=?)",
+    ).bind(orderId).first();
+    assert.equal(refundEvents.count, 0);
+    const booking = await db.prepare("SELECT status FROM bookings WHERE id=?").bind(bookingId).first();
+    const claims = await db.prepare("SELECT COUNT(*) AS count FROM booking_night_claims WHERE booking_id=?").bind(bookingId).first();
+    assert.equal(booking.status, "confirmed");
+    assert.equal(claims.count, 2);
+  } finally {
+    for (const key of envKeys) {
+      if (previousEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = previousEnv[key];
+    }
+    globalThis.fetch = previousFetch;
+    if (previousDb === undefined) delete globalThis.__NAWASENA_TEST_D1;
+    else globalThis.__NAWASENA_TEST_D1 = previousDb;
+  }
+});
