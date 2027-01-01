@@ -30,6 +30,7 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Run full source quality gate
+        id: quality_gate
         run: npm run quality:all
       - name: Verify hosted Worker MySQL boundary
         run: |
@@ -37,7 +38,7 @@ jobs:
           node --check research/v4/local-verify.mjs
           node scripts/check-worker-no-mysql.mjs
       - name: Upload OpenNext runtime bundle for white-box audit
-        if: success()
+        if: ${{ !cancelled() && steps.quality_gate.outcome == 'success' }}
         uses: actions/upload-artifact@v4
         with:
           name: nawasena-opennext-runtime-${{ github.sha }}

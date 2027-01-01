@@ -16,5 +16,5 @@ test("Worker scan fails closed on missing server code and detects MySQL artifact
   await writeFile(chunk, "export const handler = () => 404;");
   assert.equal(await checkWorker(root), 2);
   await writeFile(chunk, 'import("mysql2/promise");');
-  await assert.rejects(checkWorker(root), /MySQL runtime marker/);
+  await assert.rejects(checkWorker(root), /MySQL runtime marker: .*index\.mjs \(mysql2\)/);
 });

@@ -20,7 +20,8 @@ export async function checkWorker(root) {
       else if (entry.isFile() && /\.(?:[cm]?js)$/.test(name)) {
         checked++;
         if (name.startsWith("server-functions/")) serverFiles++;
-        if (markers.test(await readFile(path, "utf8"))) throw new Error(`MySQL runtime marker: ${name}`);
+        const match = markers.exec(await readFile(path, "utf8"));
+        if (match) throw new Error(`MySQL runtime marker: ${name} (${match[0].replace(/\s+/g, " ")})`);
       }
     }
   }
