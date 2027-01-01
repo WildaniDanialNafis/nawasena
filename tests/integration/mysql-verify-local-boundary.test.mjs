@@ -12,7 +12,7 @@ async function loadRoute() {
   const tempDir = await mkdtemp(join(tmpdir(), "nawasena-verify-route-"));
   const queries = [];
   const bundle = await build({
-    entryPoints: [resolve(root, "app/api/verify/route.ts")],
+    entryPoints: [resolve(root, "research/v4/local-verify.mjs")],
     bundle: true,
     platform: "node",
     format: "esm",
@@ -23,12 +23,12 @@ async function loadRoute() {
       name: "nawasena-local-verify-test-adapters",
       setup(buildApi) {
         buildApi.onResolve({ filter: /^next\/server$/ }, () => ({ path: "next-server", namespace: "verify-test" }));
-        buildApi.onResolve({ filter: /^@\/lib\/db$/ }, () => ({ path: "mysql-adapter", namespace: "verify-test" }));
+        buildApi.onResolve({ filter: /^\.\.\/\.\.\/scripts\/db-config\.mjs$/ }, () => ({ path: "mysql-adapter", namespace: "verify-test" }));
         buildApi.onLoad({ filter: /.*/, namespace: "verify-test" }, (args) => ({
           loader: "js",
           contents: args.path === "next-server"
             ? 'export const NextResponse = { json(body, init = {}) { return new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) } }); } };'
-            : `export function getPool() { globalThis.__VERIFY_CONNECTION_REQUESTS++; return { async getConnection() { return { async execute(sql) { globalThis.__VERIFY_QUERIES.push(sql); if (sql.includes("JOIN bookings b")) return [[{ booking_a_id: 1, booking_b_id: 2 }]]; if (sql.includes("confirmed_count")) return [[{ confirmed_count: 2 }]]; return [[{ total_count: 2, invalid_count: 0 }]]; }, release() { globalThis.__VERIFY_RELEASES++; } }; } }; }`,
+            : `export function createStandalonePool() { globalThis.__VERIFY_CONNECTION_REQUESTS++; return { async getConnection() { return { async execute(sql) { globalThis.__VERIFY_QUERIES.push(sql); if (sql.includes("JOIN bookings b")) return [[{ booking_a_id: 1, booking_b_id: 2 }]]; if (sql.includes("confirmed_count")) return [[{ confirmed_count: 2 }]]; return [[{ total_count: 2, invalid_count: 0 }]]; }, release() { globalThis.__VERIFY_RELEASES++; } }; } }; }`,
         }));
       },
     }],
@@ -72,6 +72,18 @@ test("hosted and non-opted-in requests fail closed before MySQL is loaded", asyn
     const explicitlyRemote = await harness.route.GET(new Request("http://127.0.0.1:3100/api/verify"));
     assert.equal(explicitlyRemote.status, 404);
     assert.equal(harness.stats().connectionRequests, 0);
+
+    process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = "false";
+    const previousHost = process.env.DB_HOST;
+    try {
+      process.env.DB_HOST = "remote-db.example.invalid";
+      const remoteDb = await harness.route.GET(new Request("http://127.0.0.1:3100/api/verify"));
+      assert.equal(remoteDb.status, 404);
+      assert.equal(harness.stats().connectionRequests, 0);
+    } finally {
+      if (previousHost === undefined) delete process.env.DB_HOST;
+      else process.env.DB_HOST = previousHost;
+    }
   } finally {
     if (previousMode === undefined) delete process.env.NAWASENA_RESEARCH_MODE;
     else process.env.NAWASENA_RESEARCH_MODE = previousMode;
@@ -118,5 +130,31 @@ test("explicit localhost Research V4 request preserves verifier response contrac
     if (previousRemote === undefined) delete process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
     else process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = previousRemote;
     await harness.dispose();
+  }
+});
+
+test("hosted verifier denies even opted-in loopback requests without a MySQL adapter", async () => {
+  const bundle = await build({
+    entryPoints: [resolve(root, "app/api/verify/route.ts")],
+    bundle: true, platform: "node", format: "esm", write: false, metafile: true,
+  });
+  assert.ok(Object.keys(bundle.metafile.inputs).every((path) => !/mysql2|lib\/db\.ts|local-verify/.test(path)));
+  const route = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`);
+  const previousMode = process.env.NAWASENA_RESEARCH_MODE;
+  const previousRemote = process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
+  try {
+    process.env.NAWASENA_RESEARCH_MODE = "true";
+    process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = "false";
+    for (const url of ["https://nawasena.example/api/verify", "http://127.0.0.1:3100/api/verify?accepted=4"]) {
+      const response = await route.GET(new Request(url));
+      assert.equal(response.status, 404);
+      assert.equal(response.headers.get("cache-control"), "no-store");
+      assert.equal((await response.json()).success, false);
+    }
+  } finally {
+    if (previousMode === undefined) delete process.env.NAWASENA_RESEARCH_MODE;
+    else process.env.NAWASENA_RESEARCH_MODE = previousMode;
+    if (previousRemote === undefined) delete process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
+    else process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = previousRemote;
   }
 });

@@ -118,7 +118,12 @@ test("strict research runner isolates DB, forbids public target, stores raw requ
   assert.match(runner, /copyFile.*package-lock\.json/s);
   assert.match(runner, /source-manifest\.json/);
   assert.match(runner, /THESIS-PROTOCOL\.md/);
-  assert.match(suite, /next start --hostname 127\.0\.0\.1/);
+  assert.match(suite, /node --env-file=\.env research\/v4\/local-server\.mjs/);
+  const localServer = await read("research/v4/local-server.mjs");
+  assert.match(localServer, /const hostname = "127\.0\.0\.1"/);
+  assert.match(localServer, /\.listen\(port, hostname\)/);
+  assert.match(localServer, /dev: process\.env\.NODE_ENV !== "production"/);
+  assert.match(localServer, /req\.socket\.remoteAddress !== hostname/);
   assert.match(suite, /DB_NAME=hotel_booking_research_v4/);
   assert.match(suite, /NAWASENA_RESEARCH_MODE=true NODE_ENV=production/);
   assert.doesNotMatch(suite, /ngrok http|next dev/);
@@ -147,7 +152,8 @@ test("research seeding and preparation are hard-pinned to the isolated database"
   assert.match(prepare, /Only the isolated research database will be reseeded|research DB/);
   assert.match(suite, /npm ci --no-audit --no-fund/);
   assert.match(suite, /strict research run without a resolved dependency snapshot/);
-  assert.match(suite, /node_modules\/\.bin\/next start --hostname 127\.0\.0\.1/);
+  assert.match(suite, /node --env-file=\.env research\/v4\/local-server\.mjs/);
+  assert.match(await read("research/v4/local-server.mjs"), /\.listen\(port, hostname\)/);
 });
 
 test("dataset manifests are checksummed and the generator does not label data as observed", async () => {

@@ -83,7 +83,7 @@ trap cleanup EXIT INT TERM
 
 DB_NAME=hotel_booking_research_v4 ENABLE_TEST_RESET=false NAWASENA_ALLOW_REMOTE_RESEARCH=false \
 NAWASENA_RESEARCH_MODE=true NODE_ENV=production S1_RACE_DELAY_MS=50 PORT="$PORT" \
-node_modules/.bin/next start --hostname 127.0.0.1 --port "$PORT" >"$APP_LOG" 2>&1 &
+node --env-file=.env research/v4/local-server.mjs >"$APP_LOG" 2>&1 &
 APP_PID=$!
 READY=0
 for _ in $(seq 1 120); do
