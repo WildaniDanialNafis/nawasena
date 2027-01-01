@@ -23,7 +23,6 @@ test("payment methods are selected in the branded Nawasena page and sent to Snap
 test("payment preference is persisted and safely migrated for existing ledgers", async () => {
   const schema = await read("MIDTRANS-PAYMENT-SCHEMA.sql");
   const lib = await read("app/payment/_lib.ts");
-  const reconciliation = await read("app/payment/reconciliation.ts");
   const route = await read("app/payment/route.ts");
   assert.match(schema, /requested_payment_method VARCHAR\(32\) NOT NULL DEFAULT 'all'/);
   assert.match(schema, /INFORMATION_SCHEMA\.COLUMNS/);
