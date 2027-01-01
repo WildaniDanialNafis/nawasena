@@ -1,0 +1,70 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { build } from "esbuild";
+import { Miniflare } from "miniflare";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+
+async function applyMigration(db, path) {
+  const sql = await readFile(resolve(root, path), "utf8");
+  await db.exec(sql);
+}
+
+/**
+ * Create an ephemeral, in-memory Miniflare D1 database and load the real
+ * production booking helper. No Wrangler config, account credentials, or
+ * remote D1 binding is read by this harness.
+ */
+export async function createD1BookingHarness() {
+  const tempDir = await mkdtemp(join(tmpdir(), "nawasena-d1-booking-"));
+  const miniflare = new Miniflare({
+    script: "export default { fetch() { return new Response('test'); } };",
+    modules: true,
+    compatibilityDate: "2026-12-30",
+    d1Databases: { DB: "nawasena-booking-integration-test" },
+  });
+
+  try {
+    const db = await miniflare.getD1Database("DB");
+    await applyMigration(db, "db/d1/migrations/0001_initial_schema.sql");
+    await applyMigration(db, "db/d1/migrations/0002_booking_night_claims.sql");
+
+    const bundled = await build({
+      entryPoints: [resolve(root, "lib/d1-booking.ts")],
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      target: "node22",
+      write: false,
+      alias: { "@": root },
+    });
+    const helperPath = join(tempDir, "d1-booking-helper.mjs");
+    await writeFile(helperPath, bundled.outputFiles[0].text, "utf8");
+    const helper = await import(pathToFileURL(helperPath).href);
+
+    const userResult = await db.prepare(
+      "INSERT INTO users (name, email, status) VALUES (?, ?, 'active')",
+    ).bind("D1 Integration User", "d1-booking-integration@example.invalid").run();
+    const roomResult = await db.prepare(
+      "INSERT INTO rooms (name, type, capacity, status) VALUES (?, ?, 2, 'available')",
+    ).bind("D1 Integration Room", "standard").run();
+
+    return {
+      db,
+      userId: userResult.meta.last_row_id,
+      roomId: roomResult.meta.last_row_id,
+      createConfirmedBooking: helper.createConfirmedBooking,
+      cancelConfirmedBooking: helper.cancelConfirmedBooking,
+      async dispose() {
+        await miniflare.dispose();
+        await rm(tempDir, { recursive: true, force: true });
+      },
+    };
+  } catch (error) {
+    await miniflare.dispose();
+    await rm(tempDir, { recursive: true, force: true });
+    throw error;
+  }
+}

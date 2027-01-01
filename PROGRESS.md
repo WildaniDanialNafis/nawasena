@@ -202,3 +202,35 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: source and test diff prepared; exact-commit CI pending. Local D1 integration and concurrency runtime tests NOT RUN.
 - Safety: no D1 migration, local/remote database operation, Wrangler preview, deployment, release, merge, PR, or main-branch change.
 - Next step: inspect exact-SHA GitHub Actions; repair failures from logs, then add isolated local D1 integration/concurrency evidence.
+
+ 
+### NB-GO-009 — Add isolated D1 booking runtime and concurrency integration
+- Date: 2027-01-01
+- Candidate parent SHA: 48abd10561e9bcc34ff52485a09533f12cc8abbc2e1e3a6d07caef75a0b86b10
+- Objective: execute the production D1 booking helper against a real local D1-compatible runtime and verify atomic room-night claims under concurrency.
+- Scope:
+  - tests/integration/d1-booking-test-worker.mjs
+  - tests/integration/d1-booking-concurrency.test.mjs
+  - tests/unit/d1-booking-route-contract.test.mjs
+  - package.json
+  - package-lock.json
+  - PROGRESS.md
+- Implementation:
+  - Added an ephemeral in-memory Miniflare D1 database; the harness does not load Wrangler configuration, credentials, or remote database IDs.
+  - Applies the repository's two D1 migrations and bundles/imports the production lib/d1-booking.ts helper for the integration test.
+  - Added 20-way concurrent same-room/same-stay verification, partial-overlap rejection, booking-and-claim rollback checks, adjacent half-open interval acceptance, and cancellation claim release/rebooking.
+  - Added direct devDependencies for the already locked esbuild and Miniflare versions and included the integration test in quality:all.
+  - Strengthened route contract coverage for the isolated runtime harness and its production-helper linkage.
+- Acceptance criteria:
+  - Exactly 1 of 20 concurrent identical stays succeeds and 19 fail on the room-night uniqueness invariant.
+  - Failed overlapping batch leaves no booking row or partial room-night claims.
+  - Adjacent half-open stays are accepted.
+  - Cancellation releases claims so the stay can be booked again.
+  - Test database is ephemeral/local and does not use Wrangler's production configuration.
+- Validation at implementation time:
+  - Source/manifest changes prepared; execution NOT RUN in this GitHub-only implementation environment.
+  - Exact-commit GitHub Actions: PENDING.
+  - Runtime behavior and Miniflare compatibility: PENDING test execution.
+  - Production D1, remote migrations, Wrangler preview, deployment, release, PR, and main branch: NOT TOUCHED.
+- Roadmap delta: isolated D1 runtime/concurrency test IMPLEMENTED / VALIDATION PENDING; runtime GO remains pending execution evidence.
+- Next step: run the exact-SHA CI workflow, inspect logs, repair failures, and rerun until the acceptance gate is green.

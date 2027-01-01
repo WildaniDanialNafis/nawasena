@@ -37,3 +37,19 @@ test("booking endpoint keeps half-open conflict semantics and input validation",
   assert.match(source, /parseBookingInput/);
   assert.match(source, /INVALID_INPUT/);
 });
+
+test("D1 integration harness executes the production booking helper against isolated local D1", async () => {
+  const harness = await read("tests/integration/d1-booking-test-worker.mjs");
+  const integration = await read("tests/integration/d1-booking-concurrency.test.mjs");
+  assert.match(harness, /new Miniflare/);
+  assert.match(harness, /getD1Database\("DB"\)/);
+  assert.match(harness, /lib\/d1-booking\.ts/);
+  assert.match(harness, /0001_initial_schema\.sql/);
+  assert.match(harness, /0002_booking_night_claims\.sql/);
+  assert.doesNotMatch(harness, /wrangler\.jsonc|remote:\s*true|database_id/);
+  assert.match(integration, /Array\.from\(\{ length: 20 \}/);
+  assert.match(integration, /fulfilled\.length, 1/);
+  assert.match(integration, /rejected\.length, 19/);
+  assert.match(integration, /afterRollbackBookings/);
+  assert.match(integration, /checkIn: "2027-01-12"/);
+});
