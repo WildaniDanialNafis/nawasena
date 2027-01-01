@@ -1,12 +1,13 @@
 # MySQL Query Inventory — Nawasena Hosted Application
 
-**Branch:** `infra/cloudflare-d1-migration`  
-**Purpose:** Establish a source-backed inventory before replacing the hosted application's MySQL access with Cloudflare D1/SQLite.  
-**Scope:** Current application API routes, authentication/RBAC helpers, payment helper, and operational database scripts. The `research/v4/**` experiment is intentionally isolated and is not part of the hosted-runtime conversion.
+**Branch reviewed:** `devtrack/go-by-code`  
+**Review date:** 2027-01-01  
+**Purpose:** Track the remaining MySQL surface after the hosted application's Cloudflare D1/SQLite migration.  
+**Scope:** Hosted API routes, authentication/RBAC helpers, payment helper, local MySQL scripts, and isolated `research/v4/**` tooling. This is a source inventory, not runtime or deployment certification.
 
 ## Executive findings
 
-The current hosted application is coupled to MySQL at both the connection and query layers:
+The primary hosted application paths now use request-scoped D1. MySQL remains a deliberate dependency for local Research V4 and local provisioning scripts. The `/api/verify` route is retained only as a local research endpoint and is protected by explicit opt-in plus loopback-host checks; its MySQL adapter is dynamically imported after the guard. Generated Worker artifact inspection remains outstanding.
 
 - `lib/db.ts` creates a process-global `mysql2/promise` pool using `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, and `DB_POOL_SIZE`.
 - API routes import MySQL row/result/connection types and call `.query()`, `.execute()`, `.getConnection()`, and transaction methods directly.
@@ -46,7 +47,7 @@ This inventory is not a completed migration. It defines the conversion surface a
 | Health | `app/api/health/route.ts` | `SELECT 1 AS ready` via MySQL pool | Make readiness check use the D1 binding and return 503 on binding/query failure. |
 | Invoice | `app/api/invoices/[bookingId]/route.ts` | Booking/payment reads; `DATE_FORMAT` and shared payment helper | Convert alongside payment helper and verify invoice output. |
 | Reset | `app/api/reset/route.ts` | Runtime DB/reset path (local research restrictions apply) | Must remain blocked from public production; never wire destructive reset into deployment. |
-| Verify | `app/api/verify/route.ts` | Runtime research verification path | Preserve current production restrictions; research V4 stays isolated. |
+| Verify | `app/api/verify/route.ts` | Local Research V4 verification; explicit `NAWASENA_RESEARCH_MODE=true`, remote mode disabled, and loopback hostname required before deferred MySQL adapter import | Actual-route integration test covers hosted denial before connection access and local response parity; generated Worker artifact inspection remains outstanding. |
 | Payment helper | `app/payment/_lib.ts` | Payment reads, transaction lock, update statements, `UTC_TIMESTAMP()`, `COALESCE` and `CASE` | Convert as a cohesive unit; preserve callback idempotency and monotonic payment-state rules. |
 
 ## MySQL-specific patterns found
