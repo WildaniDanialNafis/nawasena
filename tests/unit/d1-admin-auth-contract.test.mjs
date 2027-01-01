@@ -15,3 +15,12 @@ test("audit history endpoint reads D1 with the existing audit.view authorization
   assert.match(source, /FROM audit_logs a LEFT JOIN users/);
   assert.doesNotMatch(source, /mysql2|@\/lib\/db|\bgetPool\b|RowDataPacket|DATE_FORMAT/);
 });
+
+test("audit history endpoint reads D1 with the existing audit.view authorization gate", async () => {
+  const source = await read("app/api/admin/audit/route.ts");
+  assert.match(source, /getRequestD1/);
+  assert.match(source, /d1All/);
+  assert.match(source, /adminHasPermission\\(admin, "audit\\.view"\\)/);
+  assert.match(source, /FROM audit_logs a LEFT JOIN users/);
+  assert.doesNotMatch(source, /mysql2|@\\/lib\\/db|\\bgetPool\\b|RowDataPacket|DATE_FORMAT/);
+});
