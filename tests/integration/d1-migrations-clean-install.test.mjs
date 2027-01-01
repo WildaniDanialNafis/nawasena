@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createD1BookingHarness } from "./d1-booking-test-worker.mjs";
+import { applyMigration, createD1BookingHarness } from "./d1-booking-test-worker.mjs";
 
 test("all D1 migrations install cleanly on an empty database with constraints and ledger intact", async (t) => {
   const harness = await createD1BookingHarness();
@@ -8,7 +8,7 @@ test("all D1 migrations install cleanly on an empty database with constraints an
   const { db, userId, roomId } = harness;
 
   const migrations = await db.prepare(
-    "SELECT version FROM schema_migrations ORDER BY version",
+    "SELECT version, applied_at FROM schema_migrations ORDER BY version",
   ).all();
   assert.deepEqual(
     migrations.results.map((row) => row.version),
@@ -18,8 +18,15 @@ test("all D1 migrations install cleanly on an empty database with constraints an
       "0003_booking_integrity_and_fk_indexes",
       "0004_payment_reservation_lifecycle_integrity",
       "0005_payment_refund_ledger",
+      "0006_reconcile_booking_claims_ledger",
     ],
   );
+
+  await applyMigration(db, "db/d1/migrations/0006_reconcile_booking_claims_ledger.sql");
+  const reapplied = await db.prepare(
+    "SELECT version, applied_at FROM schema_migrations ORDER BY version",
+  ).all();
+  assert.deepEqual(reapplied.results, migrations.results);
 
   const objects = await db.prepare(
     "SELECT type, name FROM sqlite_master WHERE type IN ('index', 'trigger')",

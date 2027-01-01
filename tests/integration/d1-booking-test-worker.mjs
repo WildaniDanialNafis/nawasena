@@ -7,7 +7,7 @@ import { Miniflare } from "miniflare";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
-async function applyMigration(db, path) {
+export async function applyMigration(db, path) {
   const sql = await readFile(resolve(root, path), "utf8");
   const statements = [];
   let current = [];
@@ -68,6 +68,7 @@ export async function createD1BookingHarness() {
     await applyMigration(db, "db/d1/migrations/0003_booking_integrity_and_fk_indexes.sql");
     await applyMigration(db, "db/d1/migrations/0004_payment_reservation_lifecycle_integrity.sql");
     await applyMigration(db, "db/d1/migrations/0005_payment_refund_ledger.sql");
+    await applyMigration(db, "db/d1/migrations/0006_reconcile_booking_claims_ledger.sql");
 
     const bundled = await build({
       entryPoints: [resolve(root, "lib/d1-booking.ts")],
