@@ -233,15 +233,15 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
         signal: AbortSignal.timeout(12_000),
       },
     );
-  } catch (error) {
-    const detail = error instanceof Error ? error.message : "network failure";
-    throw new MidtransStatusApiError(503, `Midtrans Get Status tidak dapat dijangkau: ${detail}`);
+  } catch {
+    // Do not propagate transport exception messages; they may contain URLs or request details.
+    throw new MidtransStatusApiError(503, "Midtrans Get Status request failed.");
   }
   if (!response.ok) {
-    const body = await response.text().catch(() => "");
+    // Provider response bodies are untrusted and may contain sensitive identifiers or PII.
     throw new MidtransStatusApiError(
       response.status,
-      `Midtrans status API mengembalikan HTTP ${response.status}${body ? `: ${body.slice(0, 240)}` : ""}.`,
+      `Midtrans Get Status returned HTTP ${response.status}.`,
     );
   }
 
