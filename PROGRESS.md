@@ -675,3 +675,12 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: documentation-only changes; no runtime code/schema change and no local command executed. Exact-SHA Actions is inspected separately; documentation review is not runtime validation.
 - Safety: no merchant credentials, live Midtrans transaction, production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
 - Remaining dependency: merchant-specific Midtrans chargeback payload/case contract and an approved internal case-management destination/retention policy.
+
+
+### NB-GO-035 — Chargeback booking-integrity regression coverage
+- Date: 2027-01-01
+- Parent implementation commit: ed9bf84f7c3f99d5ccaad6364f49814bc222d2b801badc7b634594ad4c3e88f1
+- Change: extended the isolated D1 integration test for actual production `reconcileMidtransPayment()` so both `chargeback` and `partial_chargeback` rejection cases additionally assert the booking remains `confirmed` and all two reserved night claims remain present. Existing assertions already verify payment status, provider status, refund amount, and last_checked_at remain unchanged.
+- Acceptance criteria: unsupported chargeback states must not mutate payment/refund projection or reservation/room inventory claims. No chargeback amount or event ID is inferred.
+- Validation: exact-SHA GitHub Actions required; pending for the final progress commit. No local test execution.
+- Safety: test-only code change; no migration, production D1, live Midtrans call, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
