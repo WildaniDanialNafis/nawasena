@@ -1,7 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { d1Batch, d1First } from "@/lib/d1";
+import { d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
-import { parseMidtransRefundSnapshot } from "./refunds";
 import { reconcileMidtransPayment } from "./reconciliation";
 
 export type PaymentState =
@@ -252,10 +251,6 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   }
 
   const providerStatus = await response.json() as MidtransStatusResponse;
-  if (providerStatus.order_id !== orderId) throw new Error("Order ID dari Midtrans tidak cocok.");
-  if (providerStatus.merchant_id && providerStatus.merchant_id !== config.merchantId) {
-    throw new Error("Merchant ID transaksi tidak cocok dengan konfigurasi Midtrans.");
-  }
   return reconcileMidtransPayment(db, orderId, local, providerStatus, config.merchantId);
 }
 
