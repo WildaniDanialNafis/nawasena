@@ -830,3 +830,36 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation status at record time: implementation and test source committed; GitHub Actions run #133 for code SHA `aa65c1262413614324bad3dee69de5d4f546f97a55f1b5a0363d5ee320738aca` was queued. Do not mark behavior verified until CI passes on the final exact SHA.
 - Remaining: isolate MySQL-backed `app/api/verify/route.ts` from hosted Worker execution while retaining local Research V4 compatibility; verify empty-database D1 migrations; staging validation.
 - Safety: no production D1, remote migration, Wrangler preview/deploy, live Midtrans request, PR, merge, release, or `main` change.
+
+
+### NB-GO-039 — White-box isolation of the MySQL research verifier
+- Date: 2027-01-01
+- Candidate branch: `devtrack/go-by-code`.
+- Parent baseline for this batch: Admin Research D1 migration completed; prior source-quality run #133 succeeded for code SHA `aa65c1262413614324bad3dee69de5d4f546f97a55f1b5a0363d5ee320738aca`.
+- White-box audit scope: inspect the actual `app/api/verify/route.ts` handler, V4 launch script, experiment runner callsites, Wrangler environment declarations, and route test harness. The runner starts Next with `--hostname 127.0.0.1`, `NAWASENA_RESEARCH_MODE=true`, and `NAWASENA_ALLOW_REMOTE_RESEARCH=false`; the experiment client itself targets loopback only. The verifier endpoint is not called by the current trial loop, but the local endpoint contract is retained.
+- Acceptance criteria fixed before validation:
+  1. Requests must fail closed unless `NAWASENA_RESEARCH_MODE=true`.
+  2. Requests must fail closed when `NAWASENA_ALLOW_REMOTE_RESEARCH=true`.
+  3. Request URL hostname must be exactly `localhost`, `127.0.0.1`, or `[::1]`.
+  4. All guard checks must execute before dynamic import of `@/lib/db` and before `getPool()/getConnection()`.
+  5. Denied hosted, missing-opt-in, and remote-enabled cases must return 404 and prove zero connection requests.
+  6. Explicit loopback mode must preserve the existing accepted denominator, overlap pair count, problem booking count, confirmed count, consistency metrics, sample-pair contract, and release the acquired connection.
+  7. Invalid `accepted` parameter must return 400 before requesting a connection.
+  8. Tests must bundle and execute the actual production route with only framework/database adapters stubbed; no production or staging database is used.
+  9. Exact-SHA GitHub Actions must pass; no criteria may be weakened after test results.
+- Implementation:
+  - Added explicit local Research V4 opt-in and loopback host checks at the top of `GET`.
+  - Deferred `@/lib/db` dynamic import until after the local-only guard and input validation.
+  - Kept MySQL database/query logic and response semantics unchanged.
+  - Added `tests/integration/mysql-verify-local-boundary.test.mjs` to bundle and exercise the actual route. It asserts no connection access on all denied cases and response parity / connection release on allowed local mode.
+  - Confirmed the existing V4 suite launch already binds to loopback and sets the required environment flags; no research protocol or dataset changes were made.
+  - Updated `docs/D1-RUNTIME-ACCESS-CONTRACT.md`, `docs/RUNTIME-COMPLETION-AUDIT.md`, and `docs/MYSQL-QUERY-INVENTORY.md`.
+- Implementation commits:
+  - Route guard and dynamic import: `f47f69ee00dbe2075b08b9c601508dea4f41b5e159d38817668462ba712d6bae`.
+  - Actual-route integration tests: `3c24d6a88f12300ec8444a36cd4fa99913d27464f36e2b4e81684b624ecc3c31`.
+  - Runtime contract/audit documentation: `b1f3a8a06253095472101ddde4d989d7cd869f5e5e702699ac1d0b3b9d1f29ad`.
+  - MySQL inventory correction: `a18d3e34fb3fd57fdd314651bfb7d44b1090450035340134f7df117cddb750cc`.
+- Validation status before CI: source inspection confirms guard order and runner flags; actual-route test source is committed but execution remains pending exact-SHA CI. No full V4 experiment was run.
+- Validation boundary: this is white-box source and isolated route-test coverage. It does not prove the generated OpenNext Worker artifact omits or cannot load the MySQL adapter; artifact inspection remains a separate acceptance item before claiming the Worker bundle is MySQL-free.
+- Safety: no secrets, Cloudflare account, production/staging D1, MySQL live database, Wrangler command, remote migration, preview, deployment, PR, merge, release, or `main` operation.
+- Next: verify the exact final branch SHA through GitHub Actions, inspect the resulting build artifacts/source map for any reachable MySQL verifier dependency, then begin clean-database D1 migration validation.
