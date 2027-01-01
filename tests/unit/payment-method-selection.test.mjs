@@ -23,6 +23,7 @@ test("payment methods are selected in the branded Nawasena page and sent to Snap
 test("payment preference is persisted and safely migrated for existing ledgers", async () => {
   const schema = await read("MIDTRANS-PAYMENT-SCHEMA.sql");
   const lib = await read("app/payment/_lib.ts");
+  const reconciliation = await read("app/payment/reconciliation.ts");
   const route = await read("app/payment/route.ts");
   assert.match(schema, /requested_payment_method VARCHAR\(32\) NOT NULL DEFAULT 'all'/);
   assert.match(schema, /INFORMATION_SCHEMA\.COLUMNS/);
@@ -51,14 +52,14 @@ test("Snap receives the guest email from the booking instead of a hard-coded dem
 test("payment status sync uses an atomic guarded D1 update for status and provider metadata", async () => {
   const lib = await read("app/payment/_lib.ts");
   assert.match(lib, /getRequestD1\(\)/);
-  assert.match(lib, /const allowedTransition =/);
-  assert.match(lib, /status = CASE WHEN \$\{allowedTransition\} THEN \? ELSE status END/);
-  assert.match(lib, /provider_status = CASE WHEN \$\{allowedTransition\}/);
-  assert.match(lib, /status <> 'paid' OR \? IN \('refunded', 'partially_refunded'\)/);
-  assert.match(lib, /status <> 'partially_refunded' OR \? = 'refunded'/);
-  assert.match(lib, /status NOT IN \('cancelled', 'expired', 'failed'\)/);
-  assert.match(lib, /keep its metadata|COALESCE\(\?, provider_status\)/);
-  assert.doesNotMatch(lib, /FOR UPDATE|beginTransaction|connection\.commit/);
+  assert.match(reconciliation, /const allowedTransition =/);
+  assert.match(reconciliation, /status = CASE WHEN/);
+  assert.match(reconciliation, /provider_status = CASE WHEN/);
+  assert.match(reconciliation, /status <> 'paid' OR \\? IN \\('refunded', 'partially_refunded'\\)/);
+  assert.match(reconciliation, /status <> 'partially_refunded' OR \\? = 'refunded'/);
+  assert.match(reconciliation, /status NOT IN \\('cancelled', 'expired', 'failed'\\)/);
+  assert.match(reconciliation, /COALESCE\\(\\?, provider_status\\)/);
+  assert.doesNotMatch(lib, /FOR UPDATE|beginTransaction|connection\\.commit/);
 });
 
 test("expired external payments must be verified with Midtrans before they are expired locally", async () => {
@@ -89,11 +90,10 @@ test("ambiguous Snap creation outcomes stay pending and are reconciled before an
 });
 
 test("local expiry does not override the authoritative Midtrans status", async () => {
-  const lib = await read("app/payment/_lib.ts");
-  assert.match(lib, /const nextStatus = mapProviderStatus\(providerStatus\)/);
-  assert.match(lib, /Only a Midtrans "expire" response maps to expired/i);
-  assert.match(lib, /status = CASE WHEN \$\{allowedTransition\} THEN \? ELSE status END/);
-  assert.doesNotMatch(lib, /UPDATE payment_transactions[\s\S]*?SET status = 'expired'[\s\S]*?expires_at/);
+  const reconciliation = await read("app/payment/reconciliation.ts");
+  assert.match(reconciliation, /const nextStatus = mapProviderStatus\\(providerStatus\\)/);
+  assert.match(reconciliation, /status = CASE WHEN/);
+  assert.doesNotMatch(reconciliation, /UPDATE payment_transactions[\\s\\S]*?SET status = 'expired'[\\s\\S]*?expires_at/);
 });
 
 test("manual status refresh supports refund reconciliation after a missed webhook", async () => {

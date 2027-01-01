@@ -522,3 +522,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: exact-SHA CI for this repair pending.
 - Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
 - Next: inspect all checks and logs for the exact repair SHA; continue repairing only evidence-backed failures.
+
+
+### NB-GO-028 — Align payment runtime contract tests with production reconciliation module
+- Date: 2027-01-01
+- Parent SHA: d2c36fa0efc2ee59c20c93933f3e27342ce4ccb260f72261def4829fb6df268e
+- Failure evidence: GitHub Actions run 53120127979, job 164493272189, exact SHA d2c36fa0efc2ee59c20c93933f3e27342ce4ccb260f72261def4829fb6df268e; unit tests reported 138 total with 3 failures (tests 76, 88, and 91).
+- Root cause: reconciliation persistence and status-transition guards were extracted from `app/payment/_lib.ts` into `app/payment/reconciliation.ts`, but three legacy source-contract tests continued asserting that SQL and transition logic remained in `_lib.ts`.
+- Repair: update the two unit contract files to inspect the extracted production module for SQL update and transition invariants, while retaining request-scoped D1/delegation checks on `_lib.ts`. Runtime behavior and acceptance criteria are unchanged.
+- Validation: exact-SHA CI pending.
+- Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
+- Next: inspect exact-SHA Actions and repair any additional evidence-backed failures.

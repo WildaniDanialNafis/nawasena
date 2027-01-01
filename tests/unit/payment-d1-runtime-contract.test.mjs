@@ -27,7 +27,7 @@ test("hosted payment and invoice modules use request-scoped D1 instead of MySQL"
 });
 
 test("Midtrans reconciliation guards persisted state transitions in one D1 update", async () => {
-  const source = await read("app/payment/_lib.ts");
+  const source = await read("app/payment/reconciliation.ts");
   assert.ok(source.includes("UPDATE payment_transactions"));
   assert.ok(source.includes("status = CASE WHEN"));
   assert.ok(source.includes("status <> 'refunded'"));
