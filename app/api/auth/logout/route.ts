@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
-import { getPool } from "@/lib/db";
+import { d1Run } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import { ADMIN_COOKIE_NAME, cookieIsSecure } from "@/lib/admin-auth";
 import { hashSessionToken } from "@/lib/admin-auth-crypto.mjs";
 import { writeAdminAudit } from "@/lib/audit-log";
@@ -12,7 +13,8 @@ export async function POST(request: Request) {
   if (token && token.length <= 128) {
     try {
       const admin = await getCurrentAdmin();
-      await getPool().execute("DELETE FROM user_sessions WHERE token_hash = ?", [hashSessionToken(token)]);
+      const db = await getRequestD1();
+      await d1Run(db, "DELETE FROM user_sessions WHERE token_hash = ?", [hashSessionToken(token)]);
       if (admin) await writeAdminAudit({ actorUserId: admin.id, action: "auth.logout", entityType: "user", entityId: admin.id, summary: `Logout untuk ${admin.email}.`, metadata: { email: admin.email } });
     } catch (error) {
       console.error("POST /api/auth/logout failed:", error);

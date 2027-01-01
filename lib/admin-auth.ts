@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
-import type { RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1All, d1First } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import { hashSessionToken } from "@/lib/admin-auth-crypto.mjs";
 
 export const ADMIN_COOKIE_NAME = "nawasena_admin_session";
@@ -14,8 +14,8 @@ export type AdminIdentity = {
   roles: string[];
   permissions: string[];
 };
-type AdminRow = RowDataPacket & { id: number; name: string; email: string };
-type AccessRow = RowDataPacket & { role_code: string | null; permission_code: string | null };
+type AdminRow = { id: number; name: string; email: string };
+type AccessRow = { role_code: string | null; permission_code: string | null };
 
 function clampInteger(value: string | undefined, min: number, max: number, fallback: number): number {
   const parsed = Number(value);
@@ -38,21 +38,22 @@ export async function getCurrentAdmin(): Promise<AdminIdentity | null> {
   const token = store.get(ADMIN_COOKIE_NAME)?.value;
   if (!token || token.length > 128) return null;
 
-  const pool = getPool();
-  const [rows] = await pool.execute<AdminRow[]>(
+  const db = await getRequestD1();
+  const user = await d1First<AdminRow>(
+    db,
     `SELECT u.id, u.name, u.email
      FROM user_sessions s
      INNER JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP()
+     WHERE s.token_hash = ? AND s.expires_at > datetime('now')
        AND u.status = 'active' AND u.password_hash IS NOT NULL
-       AND LOWER(u.email) LIKE '%@nawasena.com'
+       AND lower(u.email) LIKE '%@nawasena.com'
      LIMIT 1`,
     [hashSessionToken(token)],
   );
-  const user = rows[0];
   if (!user) return null;
 
-  const [accessRows] = await pool.execute<AccessRow[]>(
+  const accessRows = await d1All<AccessRow>(
+    db,
     `SELECT DISTINCT r.code AS role_code, p.code AS permission_code
      FROM user_roles ur
      INNER JOIN roles r ON r.id = ur.role_id AND r.status = 'active'
