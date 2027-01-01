@@ -4,7 +4,7 @@ import { buildSeedData } from "@/lib/seed-data.mjs";
 function configuredBaseDate(): Date {
   const configured = process.env.SEED_BASE_DATE;
   if (!configured) return new Date();
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(configured)) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(configured)) {
     throw new Error("SEED_BASE_DATE harus berformat YYYY-MM-DD.");
   }
   const parsed = new Date(`${configured}T00:00:00.000Z`);
