@@ -27,7 +27,7 @@ function isLocalResearchRequest(request) {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]";
 }
 
-export async function GET(request) {
+export async function GET(request, researchPool) {
   if (!isLocalResearchRequest(request)) {
     return Response.json(
       { success: false, message: "Endpoint verifikasi hanya tersedia untuk Research V4 lokal." },
@@ -54,7 +54,7 @@ export async function GET(request) {
   let connection;
   try {
     // Load the legacy MySQL adapter only after the local-only guard has passed.
-    connection = await (await getPool()).getConnection();
+    connection = await (researchPool ?? await getPool()).getConnection();
     const [databaseRows] = await connection.execute("SELECT DATABASE() AS name");
     if (databaseRows[0]?.name !== "hotel_booking_research_v4") {
       throw new Error("Connected database did not match the isolated research database.");

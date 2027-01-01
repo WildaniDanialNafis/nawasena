@@ -116,6 +116,9 @@ test("strict research runner isolates DB, forbids public target, stores raw requ
   assert.match(runner, /redirect: "error"/);
   assert.match(runner, /health\.body\?\.database !== "mysql"/);
   assert.match(runner, /health\.body\?\.database_name !== REQUIRED_DB/);
+  assert.match(runner, /health\.body\?\.database_identity !== databaseIdentity/);
+  assert.match(runner, /research\/v4\/local-api\.mjs/);
+  assert.match(runner, /research\/v4\/local-db-identity\.mjs/);
   assert.match(runner, /public tunnels and remote hosts are forbidden/);
   assert.match(runner, /request-level\.csv/);
   assert.match(runner, /artifact_sha256/);

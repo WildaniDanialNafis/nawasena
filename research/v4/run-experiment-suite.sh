@@ -81,7 +81,12 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-DB_NAME=hotel_booking_research_v4 ENABLE_TEST_RESET=false NAWASENA_ALLOW_REMOTE_RESEARCH=false \
+# Node 22.13–22.17 needs explicit type stripping for the shared TS validator.
+RESEARCH_NODE_OPTIONS="${NODE_OPTIONS:-}"
+if node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major === 22 && minor < 18 ? 0 : 1)'; then
+  RESEARCH_NODE_OPTIONS="${RESEARCH_NODE_OPTIONS:+$RESEARCH_NODE_OPTIONS }--experimental-strip-types"
+fi
+NODE_OPTIONS="$RESEARCH_NODE_OPTIONS" DB_NAME=hotel_booking_research_v4 ENABLE_TEST_RESET=false NAWASENA_ALLOW_REMOTE_RESEARCH=false \
 NAWASENA_RESEARCH_MODE=true NODE_ENV=production S1_RACE_DELAY_MS=50 PORT="$PORT" \
 node --env-file=.env research/v4/local-server.mjs >"$APP_LOG" 2>&1 &
 APP_PID=$!

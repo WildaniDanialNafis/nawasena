@@ -8,6 +8,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { createStandalonePool } from "../../scripts/db-config.mjs";
+import { readResearchIdentity } from "./local-db-identity.mjs";
 import { buildTrialSchedule, buildWorkloadRequests } from "./lib/experiment-design.mjs";
 import { compareBookingRows, consistencyPercent, percentile, rounded } from "./lib/metrics.mjs";
 import { stringifyCsv } from "./lib/csv.mjs";
@@ -69,7 +70,7 @@ async function shaSourceFiles(datasetPath) {
     "db/schema.sql", "db/rbac-schema.sql", "MIDTRANS-PAYMENT-SCHEMA.sql", "GUEST-EXPERIENCE-SCHEMA.sql",
     "lib/booking-validation.ts", "lib/db.ts", "scripts/db-config.mjs", "scripts/smoke-test.mjs", "next.config.ts", "proxy.ts",
     "research/v4/schema-additions.sql", "research/v4/prepare-database.sh", "research/v4/run-experiment-suite.sh", "research/v4/generate-dataset.mjs", "research/v4/validate-dataset.mjs", "research/v4/seed-research-db.mjs",
-    "research/v4/local-server.mjs", "research/v4/local-verify.mjs",
+    "research/v4/local-server.mjs", "research/v4/local-verify.mjs", "research/v4/local-api.mjs", "research/v4/local-db-identity.mjs",
     "research/v4/run-experiment.mjs", "research/v4/validate-run.mjs", "research/v4/analyze-results.mjs", "research/v4/lib/csv.mjs", "research/v4/lib/experiment-design.mjs", "research/v4/lib/metrics.mjs", "research/v4/lib/statistics.mjs",
     "research/v4/THESIS-PROTOCOL.md", "research/v4/DATA-DICTIONARY.md", "research/v4/REFERENCES.md", "research/v4/REFERENCES.bib",
     "package.json", "package-lock.json",
@@ -214,6 +215,7 @@ async function main() {
   try {
     const [databaseNameRows] = await pool.query("SELECT DATABASE() AS name");
     if (databaseNameRows[0]?.name !== REQUIRED_DB) throw new Error("Connected database did not match the hard research database guard.");
+    const databaseIdentity = await readResearchIdentity(pool);
     const [dbEnvironmentRows] = await pool.query("SELECT VERSION() AS mysql_version, @@sql_mode AS sql_mode");
     const mysqlVersion = String(dbEnvironmentRows[0]?.mysql_version || "");
     const sqlModes = String(dbEnvironmentRows[0]?.sql_mode || "").split(",");
@@ -233,12 +235,15 @@ async function main() {
     if (Number(baselineOverlap[0]?.pair_count) !== 0) throw new Error("Current baseline is not overlap-free; re-seed the isolated research database.");
 
     const health = await fetchJson("/api/health");
-    if (health.status !== 200 || health.body?.success !== true || health.body?.version !== "4.0.1"
-        || health.body?.database !== "mysql" || health.body?.database_name !== REQUIRED_DB) {
+    if (health.status !== 200 || health.body?.success !== true || health.body?.status !== "ready" || health.body?.version !== "4.0.1"
+        || health.body?.database !== "mysql" || health.body?.database_name !== REQUIRED_DB
+        || health.body?.database_identity !== databaseIdentity || health.body?.node_env !== "production") {
       throw new Error(`Local application readiness/database identity failed (${health.status}; ${health.body?.version || "no version"}). Start application V4.0.1 locally with DB_NAME=${REQUIRED_DB}.`);
     }
     const sourceHashes = await shaSourceFiles(DATASET_PATH);
     const environment = await readEnvironment(pool, dataset, factors, sourceHashes);
+    environment.database.identity_sha256 = databaseIdentity;
+    environment.application.node_env = health.body.node_env;
 
     const [existingRun] = await pool.execute("SELECT run_id FROM research_v4_runs WHERE run_id=? LIMIT 1", [RUN_ID]);
     if (existingRun.length) throw new Error(`Run ID already exists in DB: ${RUN_ID}. Choose a new RESEARCH_RUN_DIR.`);

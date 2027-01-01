@@ -22,6 +22,8 @@ export const EXPERIMENT_SOURCE_FILES = [
   "scripts/db-config.mjs",
   "research/v4/local-server.mjs",
   "research/v4/local-verify.mjs",
+  "research/v4/local-api.mjs",
+  "research/v4/local-db-identity.mjs",
   "tests/scripts/experiment-source-files.mjs",
   "tests/scripts/load-metrics.mjs",
   "tests/scripts/load-test.mjs",
