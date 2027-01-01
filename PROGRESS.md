@@ -641,3 +641,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Production safety: no credentials read, live Midtrans request, production D1, remote migration, Wrangler command, preview, deploy, release, PR, merge, or main-branch operation.
 - Roadmap delta: transient webhook recovery IMPLEMENTED / CI VALIDATION PENDING; chargeback financial lifecycle remains NOT IMPLEMENTED by design pending explicit ledger and business semantics.
 - Next: validate exact SHA and inspect all job steps; then design chargeback event ledger separately from refunds, including amount, idempotency identity, settlement reversal and admin/reservation consequences.
+
+
+### NB-GO-034 — CI failure repair addendum
+- Date: 2027-01-01
+- Failure evidence: GitHub Actions Run 53124422137, job 164506753024, exact SHA 9bac89bd4078213b7b358869d2150844ddb8e36aebb3df81de6c47d6cfa8c2aa; `npm run quality:all` stopped in ESLint at `app/payment/_lib.ts:221:9` because `apiHost` was assigned but never used.
+- Root cause: the webhook retry change introduced an `apiHost` constant but retained a hard-coded Sandbox URL in the fetch call.
+- Repair: changed the Get Status URL to interpolate the existing `apiHost` constant. This removes the lint error and ensures the endpoint host has one source of truth; no provider environment or deployment target was changed.
+- Validation: repair commit e89845a60a5df241d86a56ecd2e98a2a1bd1d4b543d82c77d5567621eeb4047f. Exact-SHA GitHub Actions validation is pending; the previous run's remaining test/build stages did not execute because lint failed first.
+- Existing warnings: two React modernization warnings and two unused eslint-disable warnings remain non-fatal; Node.js 20 deprecation warning for setup-node@v4 and Node deprecation warnings remain outside this source fix.
+- Production safety: CI workflow inspected; its only job runs npm ci and quality:all (lint, typecheck, unit tests, isolated D1 integration, static/research checks, Next build, OpenNext build). It does not invoke cf:preview. Wrangler config names the production D1 as the default binding; no Wrangler command, remote D1, migration, live Midtrans request, preview, deploy, release, PR, merge, or main operation was performed.
+- Next: inspect the exact-SHA Actions run and all logs/steps; repair any additional evidence-backed failures without changing acceptance criteria.
