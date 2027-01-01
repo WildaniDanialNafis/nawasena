@@ -17,7 +17,7 @@ const bundle = await build({
   write: false,
 });
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString("base64")}`;
-const { verifyNotificationSignature } = await import(moduleUrl);
+const { verifyNotificationSignature, resolveSignatureSecretKey } = await import(moduleUrl);
 
 function signedPayload(key) {
   const payload = { order_id: "NWS-123-20270101", status_code: "200", gross_amount: "1300000.00" };
@@ -33,6 +33,12 @@ test("Midtrans webhook signatures reject malformed hex before constant-time comp
   const signature = await read("app/payment/signature.ts");
   assert.ok(signature.includes("if (!/^[a-f\\d]{128}$/i.test(payload.signature_key)) return false;"));
   assert.ok(signature.includes("return actualBuffer.length === expectedBuffer.length && timingSafeEqual(actualBuffer, expectedBuffer);"));
+});
+
+test("legacy key fallback and rotated Signature Secret Key are resolved correctly", () => {
+  assert.equal(resolveSignatureSecretKey(undefined, "legacy-server-key"), "legacy-server-key");
+  assert.equal(resolveSignatureSecretKey("  rotated-signature-key  ", "server-key"), "rotated-signature-key");
+  assert.equal(resolveSignatureSecretKey("", "legacy-server-key"), "legacy-server-key");
 });
 
 test("webhook verification accepts the dedicated Signature Secret Key independently of Server Key", () => {
@@ -58,7 +64,7 @@ test("webhook route uses the dedicated signature secret while API authentication
     read("app/payment/_lib.ts"),
     read("app/payment/notification/route.ts"),
   ]);
-  assert.ok(lib.includes("const signatureSecretKey = process.env.MIDTRANS_SIGNATURE_SECRET_KEY?.trim() || serverKey;"));
+  assert.ok(lib.includes("resolveSignatureSecretKey(process.env.MIDTRANS_SIGNATURE_SECRET_KEY, serverKey)"));
   assert.ok(lib.includes('return { merchantId, clientKey, serverKey, signatureSecretKey, environment: "sandbox" };'));
   assert.ok(route.includes("verifyNotificationSignature(notification, config.signatureSecretKey)"));
   assert.ok(lib.includes('Authorization: `Basic ${Buffer.from(`${config.serverKey}:`).toString("base64")}`'));
