@@ -684,3 +684,18 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Acceptance criteria: unsupported chargeback states must not mutate payment/refund projection or reservation/room inventory claims. No chargeback amount or event ID is inferred.
 - Validation: exact-SHA GitHub Actions required; pending for the final progress commit. No local test execution.
 - Safety: test-only code change; no migration, production D1, live Midtrans call, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
+
+
+### NB-GO-036 — End-to-end webhook fail-closed regression for chargeback
+- Date: 2027-01-01
+- Baseline branch: `devtrack/go-by-code`; parent SHA: `c7990ba06085ea578857617aba2a221eaff5345e107f620af8236637289bd1bf`.
+- Objective: prove the real Midtrans notification route does not acknowledge an unsupported chargeback state as processed and does not mutate payment, refund, booking, or room-night inventory records.
+- Acceptance criteria fixed before implementation: (1) execute the production notification `POST` handler and production `syncPaymentWithMidtrans()` / `reconcileMidtransPayment()` path; (2) use a deterministic signed notification and controlled Get Status fixture, with no provider network call; (3) unsupported `chargeback` returns HTTP 500 (not 2xx) so provider retry semantics remain available; (4) payment status/provider status/refund amount/check timestamp, refund event count, booking status, and room-night claims remain unchanged; (5) all persistence assertions use ephemeral Miniflare D1; (6) exact-SHA GitHub Actions validates the final branch head; (7) no production database, live provider, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
+- Implementation scope: extend the isolated D1 harness to bundle the real notification route while stubbing only Next.js response and OpenNext request-context adapters; add one integration regression test; append this Work Log entry.
+- Before: the production reconciliation function was tested directly, but notification route response/retry behavior for unsupported chargeback was only source-inspected.
+- Validation plan: CI `quality:all` on the exact final SHA; require lint, typecheck, all unit tests, all D1 integration tests, static/research checks, Next.js build, and OpenNext Cloudflare build to pass.
+- Validation: pending exact-SHA GitHub Actions; no local command executed.
+- After: pending validation.
+- Roadmap delta: chargeback webhook boundary moves from source-inspected to integration-tested only after exact-SHA CI passes; chargeback ledger remains blocked on provider-confirmed event contract and approved internal case-storage/retention policy.
+- Next: inspect exact-SHA CI steps/logs; repair evidence-backed failures without relaxing criteria.
+- Production safety: test-only harness and integration-test changes; no production D1, migration, live Midtrans request, Wrangler command, deployment, PR, merge, release, or main-branch operation.
