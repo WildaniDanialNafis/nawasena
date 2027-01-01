@@ -66,6 +66,7 @@ export async function createD1BookingHarness() {
     await applyMigration(db, "db/d1/migrations/0001_initial_schema.sql");
     await applyMigration(db, "db/d1/migrations/0002_booking_night_claims.sql");
     await applyMigration(db, "db/d1/migrations/0003_booking_integrity_and_fk_indexes.sql");
+    await applyMigration(db, "db/d1/migrations/0004_payment_reservation_lifecycle_integrity.sql");
 
     const bundled = await build({
       entryPoints: [resolve(root, "lib/d1-booking.ts")],

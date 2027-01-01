@@ -4,7 +4,7 @@ import {getRequestD1} from "@/lib/d1-context";
 import {adminHasPermission,getCurrentAdmin} from "@/lib/admin-auth";
 const json=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
 type Reservation={id:number;user_id:number;guest_name:string;guest_email:string;room_id:number;room_name:string;room_type:string;capacity:number;check_in:string;check_out:string;status:string;created_at:string;order_id:string|null;payment_amount:number|null;payment_status:string|null;payment_type:string|null;provider_status:string|null;paid_at:string|null};
-type Existing={id:number;status:string};
+type Existing={id:number;status:string;financial_hold:number};
 export async function GET(request:Request){void request.url;try{
  const admin=await getCurrentAdmin();if(!admin)return json({success:false,message:"Silakan masuk sebagai admin."},401);
  if(!adminHasPermission(admin,"reservations.view"))return json({success:false,message:"Permission tidak mencukupi."},403);
@@ -27,17 +27,18 @@ export async function PATCH(request:Request){try{
  if(!raw.length||raw.length>100||raw.some(id=>typeof id!=="number"||!Number.isSafeInteger(id)||id<=0)||input.status!=="cancelled")return json({success:false,message:"Hanya pembatalan reservasi dengan ID valid (1–100 item) yang didukung."},400);
  const ids=[...new Set(raw as number[])];if(ids.length!==raw.length)return json({success:false,message:"ID reservasi duplikat tidak diperbolehkan."},400);
  const db=await getRequestD1(),marks=ids.map(()=>"?").join(",");
- const existing=await d1All<Existing>(db,`SELECT id,status FROM bookings WHERE id IN (${marks})`,ids);
+ const existing=await d1All<Existing>(db,`SELECT b.id,b.status,EXISTS(SELECT 1 FROM payment_transactions p WHERE p.booking_id=b.id AND p.status IN ('paid','partially_refunded')) AS financial_hold FROM bookings b WHERE b.id IN (${marks})`,ids);
  if(existing.length!==ids.length)return json({success:false,message:"Satu atau lebih reservasi tidak ditemukan. Tidak ada perubahan dilakukan."},404);
+ const financialHold=existing.filter(x=>Number(x.financial_hold)===1);
+ if(financialHold.length)return json({success:false,message:`Reservasi ${financialHold.map(x=>`#${x.id}`).join(", ")} memiliki pembayaran lunas atau pengembalian sebagian. Selesaikan pengembalian dana sebelum membatalkan reservasi.`,code:"REFUND_RESOLUTION_REQUIRED"},409);
  const ineligible=existing.filter(x=>x.status!=="confirmed");
  if(ineligible.length)return json({success:false,message:`Reservasi ${ineligible.map(x=>`#${x.id}`).join(", ")} tidak lagi berstatus confirmed. Tidak ada perubahan dilakukan.`},409);
  const metadata=JSON.stringify({reason:reason||null,bulk:ids.length>1,reservation_ids:ids});
  const statements=[
   d1Statement(db,`UPDATE bookings SET status='cancelled' WHERE id IN (${marks}) AND status='confirmed'`,ids),
-  d1Statement(db,`DELETE FROM booking_night_claims WHERE booking_id IN (${marks})`,ids),
   ...ids.map(id=>d1Statement(db,"INSERT INTO audit_logs(actor_user_id,action_code,entity_type,entity_id,summary,metadata) VALUES(?,'reservation.cancelled','reservation',?,?,?)",[admin.id,String(id),`Reservasi #${id} dibatalkan.`,metadata]))
  ];
  const results=await d1Batch(db,statements),updated=Number(results[0]?.meta?.changes??0);
  if(updated!==ids.length)return json({success:false,message:"Status reservasi berubah selama pemrosesan. Periksa ulang daftar reservasi."},409);
  return json({success:true,updated,message:ids.length===1?`Reservasi #${ids[0]} dibatalkan.`:`${ids.length} reservasi berhasil dibatalkan.`});
-}catch(error){console.error("PATCH /api/admin/reservations failed:",error);return json({success:false,message:"Status reservasi belum berhasil diubah."},500);}}
+}catch(error){const message=error instanceof Error?error.message:String(error);if(message.includes("booking cancellation requires refund resolution"))return json({success:false,message:"Pembatalan ditolak karena pembayaran lunas atau pengembalian sebagian belum diselesaikan.",code:"REFUND_RESOLUTION_REQUIRED"},409);console.error("PATCH /api/admin/reservations failed:",error);return json({success:false,message:"Status reservasi belum berhasil diubah."},500);}}

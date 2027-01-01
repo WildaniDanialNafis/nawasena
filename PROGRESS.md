@@ -353,4 +353,17 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: integrity migration and regression coverage implemented in the candidate branch; runtime status pending exact-SHA CI.
 - Roadmap delta: D1 schema/booking integrity hardening IMPLEMENTED / VALIDATION PENDING.
 - Next step: inspect the exact-SHA CI run and repair failures from its logs without relaxing the acceptance criteria.
+### NB-GO-017 — Enforce payment and reservation lifecycle consistency
+- Date: 2027-01-01
+- Candidate parent SHA: 27af5c2116c85405c408291bc19d3d921969d881d0f98542ef63e7998ffd1890
+- Objective: harden the booking/payment cancellation boundary, including provider callbacks, local simulation, and administrative reservation cancellation.
+- Inspected: `app/payment/_lib.ts`, `app/payment/notification/route.ts`, `app/payment/route.ts`, `app/api/admin/reservations/route.ts`, D1 migrations 0001–0003, payment/admin contract tests, and isolated Miniflare integration.
+- Findings: provider cancellation/expiry is a payment-attempt terminal state and must not implicitly cancel a reservation; admin cancellation previously could cancel paid/partially-refunded bookings; pending attempts were not automatically closed; late provider updates needed a database-level guard.
+- Implementation: add migration 0004; require confirmed booking for new payment rows; reject transition to paid for cancelled bookings; block booking cancellation while paid or partially-refunded funds remain unresolved; atomically close pending attempts on booking cancellation; retain separate provider expiry/cancellation semantics; admin API preflights financial holds and returns HTTP 409 `REFUND_RESOLUTION_REQUIRED`; database triggers own claim/payment cleanup.
+- Acceptance: expired provider attempt leaves booking confirmed; cancellation closes pending attempts and prevents late paid updates/new attempts; paid and partial-refund bookings cannot be cancelled; fully refunded bookings can be cancelled; foreign-key check remains clean.
+- Validation: exact-SHA CI pending. No local test execution or production D1 execution is claimed.
+- Production safety: inspected sole workflow `.github/workflows/ci.yml` (push all branches, pull_request, workflow_dispatch; npm ci + npm run quality:all); inspected package scripts and `wrangler.jsonc` production/staging D1 bindings. No Wrangler, remote D1, migration deployment, preview, production data, secrets, deploy, release, PR, merge, or main-branch operation.
+- After: migration, admin route guard, and isolated integration/contract tests implemented; validation pending.
+- Roadmap delta: payment/reservation lifecycle integrity IMPLEMENTED / VALIDATION PENDING.
+- Next: inspect exact-SHA CI and repair failures without changing acceptance criteria.
 

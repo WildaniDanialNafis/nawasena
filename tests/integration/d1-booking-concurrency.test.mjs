@@ -109,3 +109,36 @@ test("production D1 booking helper is atomic under concurrent room-night claims"
   const replacementBookingId = await createConfirmedBooking(db, sameStay);
   assert.ok(replacementBookingId > 0, "released room-nights must be bookable again");
 });
+
+test("payment and reservation lifecycle remains consistent across cancellation races", async (t) => {
+  const harness = await createD1BookingHarness();
+  t.after(() => harness.dispose());
+  const { db, userId, roomId, createConfirmedBooking } = harness;
+  const pendingBookingId = await createConfirmedBooking(db, { userId, roomId, checkIn: "2027-02-01", checkOut: "2027-02-03" });
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'pending', 'sandbox_pending')").bind(pendingBookingId, "NWS-201-202702010001", 1300000).run();
+  await db.prepare("UPDATE payment_transactions SET status='expired', provider_status='expire' WHERE booking_id=?").bind(pendingBookingId).run();
+  const bookingAfterExpiry = await db.prepare("SELECT status FROM bookings WHERE id=?").bind(pendingBookingId).first();
+  assert.equal(bookingAfterExpiry.status, "confirmed", "provider expiry must not silently cancel the reservation");
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'pending', 'sandbox_pending')").bind(pendingBookingId, "NWS-201-202702010002", 1300000).run();
+  await db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").bind(pendingBookingId).run();
+  const pendingAfterCancel = await db.prepare("SELECT status, provider_status FROM payment_transactions WHERE order_id=?").bind("NWS-201-202702010002").first();
+  assert.equal(pendingAfterCancel.status, "cancelled");
+  assert.equal(pendingAfterCancel.provider_status, "booking_cancelled");
+  await assert.rejects(db.prepare("UPDATE payment_transactions SET status='paid' WHERE order_id=?").bind("NWS-201-202702010002").run(), /payment cannot become paid for a cancelled booking/);
+  await assert.rejects(db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount) VALUES (?, ?, ?)").bind(pendingBookingId, "NWS-201-202702010003", 1300000).run(), /payment can only be created for a confirmed booking/);
+  const paidBookingId = await createConfirmedBooking(db, { userId, roomId, checkIn: "2027-02-03", checkOut: "2027-02-05" });
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'paid', 'settlement')").bind(paidBookingId, "NWS-202-202702030001", 1300000).run();
+  await assert.rejects(db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").bind(paidBookingId).run(), /booking cancellation requires refund resolution/);
+  const paidBookingState = await db.prepare("SELECT status FROM bookings WHERE id=?").bind(paidBookingId).first();
+  assert.equal(paidBookingState.status, "confirmed");
+  const partialRefundBookingId = await createConfirmedBooking(db, { userId, roomId, checkIn: "2027-02-05", checkOut: "2027-02-07" });
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'partially_refunded', 'partial_refund')").bind(partialRefundBookingId, "NWS-203-202702050001", 1300000).run();
+  await assert.rejects(db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").bind(partialRefundBookingId).run(), /booking cancellation requires refund resolution/);
+  const refundedBookingId = await createConfirmedBooking(db, { userId, roomId, checkIn: "2027-02-07", checkOut: "2027-02-09" });
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'refunded', 'refund')").bind(refundedBookingId, "NWS-204-202702070001", 1300000).run();
+  await db.prepare("UPDATE bookings SET status='cancelled' WHERE id=?").bind(refundedBookingId).run();
+  const refundedBookingState = await db.prepare("SELECT status FROM bookings WHERE id=?").bind(refundedBookingId).first();
+  assert.equal(refundedBookingState.status, "cancelled");
+  const fkViolations = await db.prepare("PRAGMA foreign_key_check").all();
+  assert.deepEqual(fkViolations.results, []);
+});
