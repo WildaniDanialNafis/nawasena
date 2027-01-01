@@ -257,3 +257,15 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation after repair: pending exact-commit CI.
 - Safety: no Wrangler configuration, remote D1, production database, migration deployment, release, PR, or main-branch operation.
 - Next step: run exact-SHA CI and inspect concurrency, rollback, cancellation, and Cloudflare build results.
+
+ 
+### NB-GO-012 — Apply each migration statement through D1 prepared statements
+- Date: 2027-01-01
+- Candidate parent SHA: e06354c36a015aa24295b47ff619080bfa0768cf7d3851a60c58961b725dbc82
+- Failure evidence: GitHub Actions run 53111868770, job 164467388914, step "Run full source quality gate". All 128 unit tests passed; integration setup failed applying the first schema table with D1_EXEC_ERROR / SQLITE_ERROR "incomplete input".
+- Root cause: Miniflare 5's D1 exec implementation does not accept the split multiline migration statement in the way assumed by the harness.
+- Repair: retain comment stripping and statement splitting, but execute each complete statement through the D1 prepare(...).run() API used by the production D1 abstraction.
+- Migration files remain unchanged. Database remains ephemeral and local.
+- Validation after repair: pending exact-commit CI.
+- Safety: no remote D1 operation, Wrangler command, production migration, deployment, release, PR, or main-branch operation.
+- Next step: run exact-SHA CI and inspect the full booking concurrency test.

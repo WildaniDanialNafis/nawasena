@@ -16,7 +16,7 @@ async function applyMigration(db, path) {
     .filter(Boolean);
 
   for (const statement of statements) {
-    await db.exec(statement);
+    await db.prepare(statement).run();
   }
 }
 
