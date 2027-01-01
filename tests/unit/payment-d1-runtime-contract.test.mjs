@@ -48,6 +48,7 @@ test("payment route handles SQLite timestamps and active-payment uniqueness conf
   const simulationUpdateEnd = source.indexOf("WHERE order_id = ?", simulationUpdateStart);
   const simulationUpdate = source.slice(simulationUpdateStart, simulationUpdateEnd);
   assert.equal((simulationUpdate.match(/updated_at =/g) || []).length, 1);
+  assert.doesNotMatch(source, /"UPDATE payment_transactions[^"]*\\n/);
   assert.equal(source.includes("sudo mysql hotel_booking"), false);
 });
 

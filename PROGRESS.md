@@ -150,3 +150,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: source-level assertion added; exact-commit GitHub Actions pending.
 - Safety: no database operation, preview, deployment, merge, PR, or main-branch change.
 - Next step: inspect CI for the repaired candidate SHA and diagnose any failed step.
+
+
+### NB-GO-005 — Repair payment route SQL string syntax from CI evidence
+- Date: 2027-01-01
+- Candidate parent: 57df56c0b4c9efd9b166ee1d4e13ee675552b5848fde17476ed3713f76797b62
+- Failure evidence: GitHub Actions run 53109428489, job 164459817481, step "Run full source quality gate"; ESLint reported app/payment/route.ts line 434, parsing error "Unterminated string literal".
+- Root cause: two multi-line SQL statements had been emitted as double-quoted JavaScript strings.
+- Repair: converted both statements to template literals and added a regression assertion against multi-line double-quoted payment UPDATE strings.
+- Validation: source inspection confirms the two malformed strings are repaired; exact-commit CI pending.
+- Safety: no local database, remote D1, preview, deployment, merge, PR, or main-branch operation.
+- Next step: inspect the quality gate on the repaired exact SHA and continue the failure/repair loop if needed.

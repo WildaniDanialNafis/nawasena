@@ -430,8 +430,11 @@ export async function POST(request: Request) {
         } catch (error) {
           if (error instanceof MidtransStatusApiError && error.statusCode === 404 && !latest.snap_token) {
             await d1Run(db,
-              "UPDATE payment_transactions SET status = 'failed', provider_status = 'creation_not_found', last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL",
+              `UPDATE payment_transactions
+               SET status = 'failed', provider_status = 'creation_not_found',
+                   last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+               WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL`,
               [latest.order_id],
             );
             latest = await findLatestPaymentByBookingId(bookingId);
@@ -496,8 +499,11 @@ export async function POST(request: Request) {
       } catch (error) {
         if (error instanceof MidtransStatusApiError && error.statusCode === 404) {
           await d1Run(db,
-            "UPDATE payment_transactions SET status = 'failed', provider_status = 'creation_not_found', last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
-               updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL",
+            `UPDATE payment_transactions
+               SET status = 'failed', provider_status = 'creation_not_found',
+                   last_checked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'),
+                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+               WHERE order_id = ? AND status = 'pending' AND snap_token IS NULL`,
             [latest.order_id],
           );
           latest = await findLatestPaymentByBookingId(bookingId);
