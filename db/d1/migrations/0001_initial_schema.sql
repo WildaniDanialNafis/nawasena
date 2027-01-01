@@ -1,5 +1,5 @@
 -- Nawasena Stay — Cloudflare D1 / SQLite schema baseline.
--- This schema is additive and is NOT wired to the application runtime yet.
+-- D1 is used by migrated application routes; remaining MySQL consumers are tracked separately.
 -- Apply only to a newly created D1 database during the migration rollout.
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
