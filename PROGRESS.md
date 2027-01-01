@@ -366,4 +366,14 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: migration, admin route guard, and isolated integration/contract tests implemented; validation pending.
 - Roadmap delta: payment/reservation lifecycle integrity IMPLEMENTED / VALIDATION PENDING.
 - Next: inspect exact-SHA CI and repair failures without changing acceptance criteria.
-
+### NB-GO-018 — Align admin reservation contract with database-owned claim cleanup
+- Date: 2027-01-01
+- Parent SHA: ab8d3e621c3dae38ebf8d8f6160eab12787dfffcc21b81d295695972ded7478e
+- Trigger: CI Run #63 failed in unit test `reservation bulk cancellation uses an atomic D1 batch with conditional status update and audit records`.
+- Root cause: `tests/unit/admin-table-contract.test.mjs` still required an explicit `DELETE FROM booking_night_claims` in the admin route. This expectation became obsolete when migration 0003 introduced `trg_bookings_release_claims_on_cancel`, making claim cleanup database-owned for every confirmed-to-cancelled transition.
+- Log evidence: Run #63 job 164477492988; 129/130 tests passed, 1 failed at `tests/unit/admin-table-contract.test.mjs:19` on the stale DELETE assertion. Lint, install, and other tests before this failure completed; later quality-gate stages were not reached.
+- Fix: update the contract test to assert that the route does not duplicate claim deletion and that migration 0003 contains the release trigger. Preserve the atomic D1 batch, conditional booking update, and audit assertions.
+- Acceptance criteria unchanged: database trigger releases claims; admin cancellation remains atomic and audited; payment/refund lifecycle guards remain enforced.
+- Validation: corrected test committed; exact-SHA CI rerun pending. No production D1, Wrangler, preview, or deployment executed.
+- Roadmap delta: contract test aligned with schema ownership; lifecycle validation pending.
+- Next: inspect the new exact-SHA CI run and repair any further failures without relaxing acceptance criteria.

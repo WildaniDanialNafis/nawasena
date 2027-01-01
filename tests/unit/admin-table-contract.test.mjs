@@ -16,7 +16,9 @@ test("reservation bulk cancellation uses an atomic D1 batch with conditional sta
   const source = await read("app/api/admin/reservations/route.ts");
   assert.match(source, /d1Batch\(db,statements\)/);
   assert.match(source, /UPDATE bookings SET status='cancelled' WHERE id IN \(\$\{marks\}\) AND status='confirmed'/);
-  assert.match(source, /DELETE FROM booking_night_claims WHERE booking_id IN/);
+  assert.doesNotMatch(source, /DELETE FROM booking_night_claims WHERE booking_id IN/);
+  const migration = await read("db/d1/migrations/0003_booking_integrity_and_fk_indexes.sql");
+  assert.match(migration, /trg_bookings_release_claims_on_cancel/);
   assert.match(source, /INSERT INTO audit_logs/);
   assert.match(source, /Tidak ada perubahan dilakukan/);
   assert.match(source, /updated!==ids\.length/);
