@@ -75,3 +75,38 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - CI checkout updated to v7.0.1.
 - Workflow execution not performed in this session.
 - Candidate CI result: NOT RUN.
+
+### NB-GO-002 — Candidate audit and D1 migration status
+- Date: 2027-01-01
+- Candidate branch: devtrack/go-by-code
+- Candidate SHA inspected: 0422e97fbd8e6eca022ad95809d75a66501240be47b16666db0840c7a0fbdab3
+- Objective: inspect candidate CI evidence and current MySQL-to-D1 migration state.
+- Inspection: read-only GitHub inspection of branch HEAD, PROGRESS.md, D1 migration plan, CI workflow, package.json, wrangler.jsonc, lib/db.ts, lib/d1.ts, lib/admin-auth.ts, lib/audit-log.ts, and scripts/db-config.mjs.
+- Findings:
+  - Branch HEAD matched the candidate SHA at inspection time.
+  - No push or pull_request workflow run was found for the candidate SHA.
+  - CI push trigger is restricted to main; workflow_dispatch is present but was not invoked.
+  - lib/db.ts, lib/admin-auth.ts, lib/audit-log.ts, and scripts/db-config.mjs still use MySQL.
+  - package.json still declares mysql2.
+  - lib/d1.ts provides D1 helper contracts but is not yet the hosted runtime adapter.
+  - quality:all does not invoke cf:build.
+- Validation:
+  - Branch identity: PASSED, GitHub branch API.
+  - Candidate CI: NOT RUN, no matching run returned for push or pull_request.
+  - MySQL-free runtime: FAILED, source inspection confirms MySQL dependencies remain.
+  - Auth/session/RBAC D1: NOT RUN, not implemented or tested.
+  - Booking/availability D1: NOT RUN, not implemented or tested.
+  - Midtrans D1: NOT RUN, not implemented or tested.
+  - Audit log D1: NOT RUN, source still uses MySQL.
+  - Feedback D1: NOT RUN, no execution evidence.
+  - Invoice D1: NOT RUN, no execution evidence.
+  - Local D1 migration: NOT RUN, no local execution evidence.
+  - D1 integration tests: NOT RUN, no execution evidence.
+  - Booking concurrency test: NOT RUN, no implementation or execution evidence.
+  - quality:all: NOT RUN, no execution evidence.
+  - cf:build: NOT RUN, no execution evidence.
+- Scope boundary: no application source or package manifest changed because DevTrack standard scope permits progress docs and workflow paths only.
+- Production safety: no workflow dispatch/rerun, local command, Wrangler command, production data, secret, deployment, merge, or main branch operation performed.
+- After: migration remains incomplete; candidate has no CI execution evidence.
+- Roadmap delta: source migration and all runtime validation remain outstanding.
+- Next step: perform source migration in an explicitly authorized engineering workflow, then obtain exact-SHA CI and local test evidence.
