@@ -30,7 +30,7 @@ function findUnexpectedMarker(name, source) {
   const fingerprints = new Set(metadataFingerprints.get(name));
   if (!fingerprints.size) return matches[0];
   const candidates = name.endsWith("/next/dist/server/config.js")
-    ? /result\.experimental\.optimizePackageImports = \[[\s\S]*?\n    \](?=;)/g
+    ? /result\.experimental\.optimizePackageImports = \[[\s\S]*?\n {4}\](?=;)/g
     : /(?<![\w$])(?:"optimizePackageImports"|optimizePackageImports)\s*:\s*\[[^\]]*\]/g;
   const verifiedOffsets = new Set();
   for (const candidate of source.matchAll(candidates)) {
