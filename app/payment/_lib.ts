@@ -222,7 +222,7 @@ export async function syncPaymentWithMidtrans(orderId: string): Promise<PaymentR
   let response: Response;
   try {
     response = await fetch(
-      `https://api.sandbox.midtrans.com/v2/${encodeURIComponent(orderId)}/status`,
+      `${apiHost}/v2/${encodeURIComponent(orderId)}/status`,
       {
         method: "GET",
         headers: {
