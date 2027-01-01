@@ -428,3 +428,40 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: corrected test assertions committed; exact-SHA CI pending.
 - Production safety: no production D1, Midtrans request, Wrangler, preview, deployment, release, PR, merge or main operation.
 - Next: inspect exact-SHA CI and continue repair only if a new evidence-backed failure appears.
+
+
+### NB-GO-023 — Audit refund reconciliation ordering and ledger evidence
+- Date: 2027-01-01
+- Parent SHA: d1f02fe1307f2b9f9de638c5c98932e10df902bec0dabbed8ff00d595f8393c2
+- Objective: audit callback trust boundaries, provider status reconciliation, refund event idempotency, monotonic projection updates, and the quality of D1 refund-ledger evidence before sandbox verification.
+- Acceptance criteria (unchanged):
+  1. Notification callbacks must be signature- and merchant-validated, then reconcile from the provider status endpoint rather than trusting callback status fields.
+  2. Refund event identity must remain stable across metadata enrichment; duplicate provider events must not create duplicate ledger rows.
+  3. Refund totals must remain bounded by gross amount and must never decrease; stale lower snapshots must not advance the reconciliation timestamp.
+  4. Refund events and payment projection must be persisted atomically.
+  5. D1 tests must cover database constraints and idempotency; exact-SHA CI must remain the execution evidence for code changes.
+- Inspection evidence:
+  - `app/payment/notification/route.ts`: verifies the Midtrans signature and merchant ID, checks order existence and gross amount, then calls `syncPaymentWithMidtrans()`; callback status is not used as the payment projection.
+  - `app/payment/_lib.ts`: fetches status from the hard-coded Sandbox status host; validates order, merchant (when returned), and gross amount; prepares event inserts and the guarded payment projection in one `d1Batch()`; stale lower refund totals are excluded from both total replacement and `refund_checked_at` advancement.
+  - `app/payment/refunds.ts`: uses provider refund identity (`refund_key`, UUID, then chargeback ID), stores a canonical payload snapshot, validates per-event `refund_amount`, cumulative total, duplicate identities, and full/partial status consistency.
+  - `db/d1/migrations/0005_payment_refund_ledger.sql`: enforces event-key uniqueness, event amount bounds, and monotonic refund totals.
+  - `tests/integration/d1-booking-concurrency.test.mjs`: executes D1 constraints, duplicate insert idempotency, monotonic total, gross bounds, net projection, and foreign-key checks against the isolated D1 harness.
+  - `tests/unit/midtrans-refund-payload.test.mjs`: exercises provider payload parsing, stable identity under metadata enrichment, missing/duplicate IDs, invalid amounts, event/cumulative mismatch, and full/partial status consistency.
+  - `tests/unit/payment-refund-reconciliation-contract.test.mjs`: source-contract checks for atomic batching, projection fields, migration, and admin presentation.
+  - Context7 `/websites/midtrans`, Get Status API refund details: each unique refund attempt is represented as an object in `refunds[]`; cumulative total is `refund_amount`; a refund attempt appearing in Get Status indicates Midtrans/payment provider acknowledgement.
+  - GitHub: candidate branch HEAD and inspected files resolve to this parent SHA; `main` remains `a3980e33a0e7ae513c3c0c2d3e404f7ee01808660673a2cf96416b735a15f358`.
+- Audit findings:
+  - No callback trust-boundary defect was found in the inspected path.
+  - No direct defect was established in the monotonic/stale-total SQL guard or atomic D1 batch.
+  - Remaining evidence gap: the D1 integration test validates the ledger schema and constraints with direct SQL, but does not execute the production `syncPaymentWithMidtrans()` reconciliation function against controlled provider responses. Therefore provider response ordering, concurrent sync calls, and the interaction between event inserts and guarded projection are not yet demonstrated end-to-end.
+  - The parser unit tests and source-contract tests do not close that runtime integration gap.
+- Implementation in this step: completed the read-only audit and recorded the findings in this append-only progress entry. No application source, migration, test, workflow, or package file changed.
+- Validation:
+  - Source and schema review: INSPECTED; not a runtime pass.
+  - Context7 provider contract: INSPECTED; official Get Status API semantics reviewed.
+  - Exact-SHA CI for this documentation-only commit: NOT RUN at commit creation.
+  - Live Midtrans Sandbox reconciliation: NOT RUN; no provider request was sent.
+- Production safety: no production D1 access, remote migration, refund request, live payment mutation, Wrangler command, preview, deployment, release, PR, merge, or main-branch operation.
+- After: callback/provider trust path and core ledger guards audited; end-to-end reconciliation concurrency/order behavior remains unverified.
+- Roadmap delta: refund ledger schema and parser validation remain IMPLEMENTED; production reconciliation integration coverage moves to NEXT / NOT YET IMPLEMENTED.
+- Next: add an isolated D1 test harness that invokes the actual production reconciliation function with mocked Midtrans status responses, covering duplicate callbacks, metadata enrichment, concurrent/out-of-order snapshots, partial-to-full progression, and stale lower totals; then validate the exact candidate SHA in GitHub Actions.
