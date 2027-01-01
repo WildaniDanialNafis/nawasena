@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import type { RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
 
 function percent(value: number): number {
   return Math.round(value * 100) / 100;
@@ -45,6 +44,8 @@ export async function GET(request: Request) {
 
   let connection;
   try {
+    // Load the legacy MySQL adapter only after the local-only guard has passed.
+    const { getPool } = await import("@/lib/db");
     connection = await getPool().getConnection();
 
     // Exact pairwise half-open interval check: [check_in, check_out).
