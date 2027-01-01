@@ -1,6 +1,7 @@
 import { d1First } from "@/lib/d1";
 import { getRequestD1 } from "@/lib/d1-context";
 import { reconcileMidtransPayment } from "./reconciliation";
+import { resolveSignatureSecretKey } from "./signature";
 export { verifyNotificationSignature } from "./signature";
 
 export type PaymentState =
@@ -101,7 +102,7 @@ export function getMidtransConfig(): MidtransConfig {
   const clientKey = process.env.MIDTRANS_CLIENT_KEY?.trim() ?? "";
   const serverKey = process.env.MIDTRANS_SERVER_KEY?.trim() ?? "";
   // Legacy Midtrans accounts use the same value until either key is rotated.
-  const signatureSecretKey = process.env.MIDTRANS_SIGNATURE_SECRET_KEY?.trim() || serverKey;
+  const signatureSecretKey = resolveSignatureSecretKey(process.env.MIDTRANS_SIGNATURE_SECRET_KEY, serverKey);
   const modeValue = (process.env.MIDTRANS_IS_PRODUCTION ?? "false").trim().toLowerCase();
   const publicModeValue = process.env.NEXT_PUBLIC_MIDTRANS_IS_PRODUCTION?.trim().toLowerCase();
   // This archive is development-only. Production can never be selected, even if .env is edited accidentally.
