@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     signature_key?: unknown;
     merchant_id?: unknown;
   };
-  if (!verifyNotificationSignature(notification, config.serverKey)) {
+  if (!verifyNotificationSignature(notification, config.signatureSecretKey)) {
     return NextResponse.json({ success: false, message: "Invalid notification signature." }, { status: 403 });
   }
   if (typeof notification.merchant_id !== "string" || notification.merchant_id !== config.merchantId) {
