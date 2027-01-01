@@ -30,7 +30,7 @@ test("notification route returns 503 only for retryable provider failures", asyn
     read("app/payment/notification/retry-policy.ts"),
   ]);
   assert.match(lib, /this\.retryable = isRetryableMidtransStatusCode\(statusCode\)/);
-  assert.match(lib, /catch \(error\)[\s\S]*new MidtransStatusApiError\(503,/);
+  assert.match(lib, /catch \{[\s\S]*new MidtransStatusApiError\(503,/);
   assert.match(lib, /Respons Midtrans Get Status bukan JSON yang valid/);
   assert.match(route, /error instanceof MidtransStatusApiError && error\.retryable/);
   assert.match(route, /Payment provider is temporarily unavailable[\s\S]*status: 503/);
