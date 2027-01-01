@@ -38,3 +38,10 @@ This source-code design is not a substitute for deployed D1 race testing; that b
 - Replace or clearly classify local MySQL provisioning scripts so they cannot be mistaken for hosted deployment tooling.
 - Remove MySQL imports from all hosted Worker routes and shared runtime modules before considering removal of `mysql2`.
 - Verify migrations 0001–0005 from an empty disposable D1 database, then validate on staging before any production operation.
+
+
+## Generated Worker artifact finding — 2027-01-01
+
+The OpenNext artifact for source SHA `2f702b50f74032aed12e9b5ccd1763fc247c775761cd329785f65721272c9de4` was downloaded from GitHub Actions Run #149 (artifact ID `18401110844`; ZIP SHA-256 `9421e0bdcc499689bc26963fb80c4f88ba9cc37a6592b8f1d00817d5fa73b2b3`). White-box inspection confirms that the generated route manifest includes `/api/verify`, its emitted route loader references the `lib_db` dynamic chunk, and the root server chunk contains the MySQL2 implementation and `createPool` factory. The emitted route retains the explicit research-mode, remote-disable, loopback-host and input-validation guards before loading the adapter. Thus ordinary hosted requests remain fail-closed by source logic, but the Worker artifact is **not MySQL-free** and still packages a dynamic import path to the Node MySQL adapter.
+
+Next required work: move the local Research V4 verification implementation outside the hosted Worker compilation boundary while preserving its local runner contract, then repeat exact-SHA artifact inspection. Keep `mysql2` installed for local research scripts until their dependency boundary is deliberately separated. No Worker preview/deployment or remote database operation was performed.
