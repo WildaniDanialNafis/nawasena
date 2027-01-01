@@ -1,6 +1,6 @@
 # D1 Runtime Access Contract
 
-Status: Request-scoped D1 access adapter and query primitives are implemented. Application runtime migration is in progress; MySQL-backed routes remain and prevent Architecture/Database GO.
+Status: Core hosted application paths use request-scoped D1. Runtime migration is **not complete**: `app/api/admin/research/route.ts` and `app/api/verify/route.ts` still import the MySQL pool. See [Runtime Completion Audit](./RUNTIME-COMPLETION-AUDIT.md).
 
 ## Request-scoped binding
 
@@ -20,10 +20,20 @@ Bookings occupy half-open intervals [check_in, check_out). Migration 0002_bookin
 
 This source-code design is not a substitute for deployed D1 race testing; that belongs to Release readiness.
 
+## Current runtime boundary
+
+- Shared admin authentication/RBAC is D1-backed through `lib/admin-auth.ts`.
+- Audit writes are D1-backed through `lib/audit-log.ts`.
+- Health/readiness checks the request-scoped D1 binding.
+- Booking, availability, payment/refund reconciliation, feedback, and admin business routes have D1 implementations and isolated CI coverage.
+- `app/api/admin/research/route.ts` still reads research data through `mysql2/promise` and `lib/db.ts`, after D1-backed admin authorization.
+- `app/api/verify/route.ts` still uses MySQL for the local V4 research verification flow. It must be isolated from hosted Worker execution while preserving the local research harness.
+
 ## Remaining migration work
 
-- Convert every hosted API route, authentication/RBAC, audit, payment, invoice, and feedback path to D1.
-- Replace MySQL provisioning scripts with D1-compatible local migration/seed tooling.
-- Keep the MySQL-only V4 research environment isolated from the Worker runtime.
-- Remove mysql2 from production dependencies only after no hosted runtime imports remain.
-- Add D1-backed repository tests and verify all migrations from an empty database.
+- Convert the admin research dashboard read path to request-scoped D1 and test response parity.
+- Enforce a local-only boundary for the MySQL-backed research verification endpoint, or move it into a research-only local server.
+- Keep `research/v4/**` and its dedicated MySQL research database isolated; do not alter its experiment protocol as part of hosted runtime migration.
+- Replace or clearly classify local MySQL provisioning scripts so they cannot be mistaken for hosted deployment tooling.
+- Remove MySQL imports from all hosted Worker routes and shared runtime modules before considering removal of `mysql2`.
+- Verify migrations 0001–0005 from an empty disposable D1 database, then validate on staging before any production operation.
