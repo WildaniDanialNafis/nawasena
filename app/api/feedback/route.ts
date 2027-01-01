@@ -1,37 +1,39 @@
 import { NextResponse } from "next/server";
-import type { PoolConnection, RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1All, d1First, d1Run } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const categories = new Set(["service", "cleanliness", "room", "booking", "payment", "other"]);
 
 function isSameOriginRequest(request: Request): boolean {
-  const originHeader = request.headers.get("origin");
-  if (!originHeader) return false;
-
+  const header = request.headers.get("origin");
+  if (!header) return false;
   let origin: string;
-  try { origin = new URL(originHeader).origin; } catch { return false; }
-
-  const allowedOrigins = new Set<string>();
-  try { allowedOrigins.add(new URL(request.url).origin); } catch { /* Invalid request URL is rejected below. */ }
+  try { origin = new URL(header).origin; } catch { return false; }
+  const allowed = new Set<string>();
+  try { allowed.add(new URL(request.url).origin); } catch { return false; }
   const configured = process.env.NGROK_PUBLIC_URL?.trim();
   if (configured) {
     try {
-      const publicUrl = new URL(configured);
-      if (publicUrl.protocol !== "https:" || publicUrl.username || publicUrl.password || publicUrl.pathname !== "/" || publicUrl.search || publicUrl.hash) return false;
-      allowedOrigins.add(publicUrl.origin);
+      const url = new URL(configured);
+      if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) return false;
+      allowed.add(url.origin);
     } catch { return false; }
   }
   if (process.env.NODE_ENV !== "production") {
     const port = process.env.PORT || "3000";
-    allowedOrigins.add(`http://localhost:${port}`);
-    allowedOrigins.add(`http://127.0.0.1:${port}`);
-    allowedOrigins.add(`http://[::1]:${port}`);
+    allowed.add(`http://localhost:${port}`);
+    allowed.add(`http://127.0.0.1:${port}`);
+    allowed.add(`http://[::1]:${port}`);
   }
-  return allowedOrigins.has(origin);
+  return allowed.has(origin);
 }
 
-function shape(row: RowDataPacket) {
+type FeedbackRow = {
+  id: number; booking_id: number; rating: number; category: string; message: string; status: string;
+  admin_response: string | null; created_at: string | null; updated_at: string | null; responded_at: string | null;
+};
+function shape(row: FeedbackRow) {
   return {
     id: Number(row.id), booking_id: Number(row.booking_id), rating: Number(row.rating),
     category: String(row.category), message: String(row.message), status: String(row.status),
@@ -41,28 +43,27 @@ function shape(row: RowDataPacket) {
     responded_at: row.responded_at == null ? null : String(row.responded_at),
   };
 }
+const feedbackSelect = `SELECT f.id, f.booking_id, f.rating, f.category, f.message, f.status, f.admin_response,
+  strftime('%Y-%m-%dT%H:%M:%S', f.created_at) AS created_at,
+  strftime('%Y-%m-%dT%H:%M:%S', f.updated_at) AS updated_at,
+  strftime('%Y-%m-%dT%H:%M:%S', f.responded_at) AS responded_at
+  FROM guest_feedback f`;
 
 export async function GET(request: Request) {
   const raw = new URL(request.url).searchParams.get("booking_ids");
   if (!raw) return json({ success: false, message: "booking_ids wajib diisi." }, 400);
-  const ids = [...new Set(raw.split(",").map((value) => Number(value)))];
+  const ids = [...new Set(raw.split(",").map(Number))];
   if (!ids.length || ids.length > 200 || ids.some((id) => !Number.isSafeInteger(id) || id < 51)) {
     return json({ success: false, message: "Daftar reservasi untuk feedback tidak valid." }, 400);
   }
-  const placeholders = ids.map(() => "?").join(",");
   try {
-    const [rows] = await getPool().execute<RowDataPacket[]>(
-      `SELECT f.id, f.booking_id, f.rating, f.category, f.message, f.status, f.admin_response,
-              DATE_FORMAT(f.created_at, '%Y-%m-%dT%H:%i:%s') AS created_at,
-              DATE_FORMAT(f.updated_at, '%Y-%m-%dT%H:%i:%s') AS updated_at,
-              DATE_FORMAT(f.responded_at, '%Y-%m-%dT%H:%i:%s') AS responded_at
-       FROM guest_feedback f INNER JOIN bookings b ON b.id = f.booking_id
-       WHERE b.user_id = 1 AND b.id IN (${placeholders})`, ids,
-    );
+    const db = await getRequestD1();
+    const placeholders = ids.map(() => "?").join(",");
+    const rows = await d1All<FeedbackRow>(db, `${feedbackSelect}
+      INNER JOIN bookings b ON b.id = f.booking_id
+      WHERE b.user_id = 1 AND b.id IN (${placeholders})`, ids);
     return json({ success: true, feedbacks: rows.map(shape) });
   } catch (error) {
-    const code = (error as { code?: string })?.code;
-    if (code === "ER_NO_SUCH_TABLE" || code === "ER_BAD_TABLE_ERROR") return json({ success: false, message: "Tabel feedback belum tersedia. Jalankan scripts/start-development.sh." }, 503);
     console.error("GET /api/feedback failed:", error);
     return json({ success: false, message: "Feedback belum dapat dimuat." }, 500);
   }
@@ -74,61 +75,31 @@ export async function POST(request: Request) {
   try { body = await request.json(); } catch { return json({ success: false, message: "Isi feedback tidak valid." }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ success: false, message: "Isi feedback tidak valid." }, 400);
   const input = body as Record<string, unknown>;
-  const bookingId = input.booking_id;
-  const rating = input.rating;
-  const category = input.category;
+  const bookingId = input.booking_id, rating = input.rating, category = input.category;
   const message = typeof input.message === "string" ? input.message.trim() : "";
   if (typeof bookingId !== "number" || !Number.isSafeInteger(bookingId) || bookingId < 51) return json({ success: false, message: "Reservasi tidak memenuhi syarat untuk feedback." }, 400);
   if (typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5) return json({ success: false, message: "Pilih rating 1 sampai 5." }, 400);
   if (typeof category !== "string" || !categories.has(category)) return json({ success: false, message: "Kategori feedback tidak valid." }, 400);
   if (message.length < 5 || message.length > 2000) return json({ success: false, message: "Feedback harus berisi 5–2.000 karakter." }, 400);
-
-  let connection: PoolConnection | undefined;
   try {
-    connection = await getPool().getConnection();
-    await connection.beginTransaction();
-    const [bookings] = await connection.execute<RowDataPacket[]>(
-      "SELECT id FROM bookings WHERE id = ? AND user_id = 1 FOR UPDATE", [bookingId],
-    );
-    if (!bookings.length) {
-      await connection.rollback();
-      return json({ success: false, message: "Reservasi tidak ditemukan." }, 404);
-    }
-    const [existingRows] = await connection.execute<RowDataPacket[]>(
-      "SELECT id, status FROM guest_feedback WHERE booking_id = ? FOR UPDATE", [bookingId],
-    );
-    const existing = existingRows[0];
-    if (existing && ["responded", "closed"].includes(String(existing.status))) {
-      await connection.rollback();
+    const db = await getRequestD1();
+    // Conditional UPSERT enforces one feedback row per booking and freezes replied/closed feedback.
+    const result = await d1Run(db, `INSERT INTO guest_feedback (booking_id,user_id,rating,category,message,status)
+      SELECT b.id,1,?,?,?,'new' FROM bookings b WHERE b.id=? AND b.user_id=1
+      ON CONFLICT(booking_id) DO UPDATE SET rating=excluded.rating,category=excluded.category,
+        message=excluded.message,status='new',updated_at=strftime('%Y-%m-%d %H:%M:%S','now')
+      WHERE guest_feedback.status NOT IN ('responded','closed')`, [rating, category, message, bookingId]);
+    if (Number(result.meta.changes ?? 0) !== 1) {
+      const booking = await d1First<{ id: number }>(db, "SELECT id FROM bookings WHERE id=? AND user_id=1 LIMIT 1", [bookingId]);
+      if (!booking) return json({ success: false, message: "Reservasi tidak ditemukan." }, 404);
       return json({ success: false, message: "Feedback sudah ditanggapi admin dan tidak dapat diubah lagi. Kamu bisa menghubungi admin melalui balasan yang tersedia." }, 409);
     }
-    if (existing) {
-      await connection.execute(
-        `UPDATE guest_feedback SET rating = ?, category = ?, message = ?, status = 'new', updated_at = UTC_TIMESTAMP()
-         WHERE id = ?`, [rating, category, message, Number(existing.id)],
-      );
-    } else {
-      await connection.execute(
-        "INSERT INTO guest_feedback (booking_id, user_id, rating, category, message, status) VALUES (?, 1, ?, ?, ?, 'new')",
-        [bookingId, rating, category, message],
-      );
-    }
-    await connection.commit();
-    const [updatedRows] = await getPool().execute<RowDataPacket[]>(
-      `SELECT id, booking_id, rating, category, message, status, admin_response,
-              DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%s') AS created_at,
-              DATE_FORMAT(updated_at, '%Y-%m-%dT%H:%i:%s') AS updated_at,
-              DATE_FORMAT(responded_at, '%Y-%m-%dT%H:%i:%s') AS responded_at
-       FROM guest_feedback WHERE booking_id = ? LIMIT 1`, [bookingId],
-    );
-    return json({ success: true, message: "Feedback berhasil dikirim. Admin dapat meninjau dan membalasnya dari panel operasional.", feedback: shape(updatedRows[0]) }, existing ? 200 : 201);
+    const row = await d1First<FeedbackRow>(db, `${feedbackSelect} WHERE f.booking_id=? LIMIT 1`, [bookingId]);
+    if (!row) throw new Error("Feedback tidak dapat dimuat setelah disimpan.");
+    return json({ success: true, message: "Feedback berhasil dikirim. Admin dapat meninjau dan membalasnya dari panel operasional.", feedback: shape(row) },
+      Number(result.meta.last_row_id) > 0 ? 201 : 200);
   } catch (error) {
-    await connection?.rollback().catch(() => undefined);
-    const code = (error as { code?: string })?.code;
-    if (code === "ER_NO_SUCH_TABLE" || code === "ER_BAD_TABLE_ERROR") return json({ success: false, message: "Tabel feedback belum tersedia. Jalankan scripts/start-development.sh." }, 503);
     console.error("POST /api/feedback failed:", error);
     return json({ success: false, message: "Feedback belum berhasil dikirim. Coba lagi." }, 500);
-  } finally {
-    connection?.release();
   }
 }
