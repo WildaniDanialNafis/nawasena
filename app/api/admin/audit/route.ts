@@ -1,20 +1,33 @@
 import { NextResponse } from "next/server";
-import type { RowDataPacket } from "mysql2/promise";
-import { getPool } from "@/lib/db";
+import { d1All } from "@/lib/d1";
+import { getRequestD1 } from "@/lib/d1-context";
 import { adminHasPermission, getCurrentAdmin } from "@/lib/admin-auth";
 
+type AuditRow = {
+  id: number;
+  actor_user_id: number | null;
+  actor_name: string;
+  actor_email: string;
+  action_code: string;
+  entity_type: string;
+  entity_id: string | null;
+  summary: string;
+  metadata: string | null;
+  created_at: string | null;
+};
+
 export async function GET(request: Request) {
-  // Reading request-bound data ensures Cache Components executes this private API at request time.
   void request.url;
   try {
     const admin = await getCurrentAdmin();
     if (!admin) return NextResponse.json({ success: false, message: "Silakan masuk sebagai admin." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     if (!adminHasPermission(admin, "audit.view")) return NextResponse.json({ success: false, message: "Permission audit.view diperlukan." }, { status: 403, headers: { "Cache-Control": "no-store" } });
-    const [rows] = await getPool().query<RowDataPacket[]>(
+    const db = await getRequestD1();
+    const rows = await d1All<AuditRow>(
+      db,
       `SELECT a.id, a.actor_user_id, COALESCE(u.name, 'Akun tidak tersedia') AS actor_name,
               COALESCE(u.email, '') AS actor_email, a.action_code, a.entity_type, a.entity_id,
-              a.summary, a.metadata,
-              DATE_FORMAT(a.created_at, '%Y-%m-%dT%H:%i:%s') AS created_at
+              a.summary, a.metadata, replace(a.created_at, ' ', 'T') AS created_at
        FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_user_id
        ORDER BY a.id DESC LIMIT 1000`,
     );
