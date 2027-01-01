@@ -42,8 +42,9 @@ export async function POST(request: Request) {
   const booking = parsed.value;
   try {
     const db = await getRequestD1();
-    const user = await d1First<ExistingRow>(db, "SELECT id FROM users WHERE id = ? LIMIT 1", [booking.user_id]);
+    const user = await d1First<{ id: number; status: string }>(db, "SELECT id, status FROM users WHERE id = ? LIMIT 1", [booking.user_id]);
     if (!user) return jsonError("user_id tidak ditemukan.", 400, "USER_NOT_FOUND");
+    if (user.status !== "active") return jsonError("Akun tidak aktif dan tidak dapat membuat reservasi.", 403, "USER_INACTIVE");
 
     const room = await d1First<RoomRow>(db, "SELECT id, status FROM rooms WHERE id = ? LIMIT 1", [booking.room_id]);
     if (!room) return jsonError("room_id tidak ditemukan.", 400, "ROOM_NOT_FOUND");

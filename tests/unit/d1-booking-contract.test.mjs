@@ -32,3 +32,19 @@ test("D1 booking cancellation releases room-night claims in the same atomic batc
   assert.match(cancel, /DELETE FROM booking_night_claims/);
   assert.match(cancel, /EXISTS \(SELECT 1 FROM bookings/);
 });
+
+
+test("D1 integrity migration adds FK indexes and database-enforced booking invariants", async () => {
+  const migration = await read("db/d1/migrations/0003_booking_integrity_and_fk_indexes.sql");
+  assert.match(migration, /ix_user_sessions_user_id/);
+  assert.match(migration, /ix_guest_feedback_responded_by_admin_id/);
+  assert.match(migration, /ix_bookings_room_status_interval/);
+  assert.match(migration, /trg_bookings_validate_dates_insert/);
+  assert.match(migration, /trg_bookings_validate_dates_update/);
+  assert.match(migration, /trg_booking_night_claims_validate_insert/);
+  assert.match(migration, /trg_booking_night_claims_validate_update/);
+  assert.match(migration, /trg_bookings_release_claims_on_cancel/);
+  assert.match(migration, /trg_bookings_prevent_reactivation/);
+  assert.match(migration, /trg_bookings_freeze_claimed_interval/);
+  assert.match(migration, /0003_booking_integrity_and_fk_indexes/);
+});

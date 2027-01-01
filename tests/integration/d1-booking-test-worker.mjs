@@ -9,13 +9,26 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 async function applyMigration(db, path) {
   const sql = await readFile(resolve(root, path), "utf8");
-  const statements = sql
-    .replace(/^\s*--.*$/gm, "")
-    .split(";")
-    .map((statement) => statement.trim())
-    .filter(Boolean);
+  const statements = [];
+  let current = [];
+  let inTrigger = false;
+  for (const line of sql.replace(/^\s*--.*$/gm, "").split("\n")) {
+    if (/^\s*CREATE TRIGGER\b/i.test(line)) inTrigger = true;
+    current.push(line);
+    if (inTrigger) {
+      if (/^\s*END;\s*$/i.test(line)) {
+        statements.push(current.join("\n").replace(/;\s*$/, "").trim());
+        current = [];
+        inTrigger = false;
+      }
+    } else if (/;\s*$/.test(line)) {
+      statements.push(current.join("\n").replace(/;\s*$/, "").trim());
+      current = [];
+    }
+  }
+  if (current.join("\n").trim()) statements.push(current.join("\n").trim());
 
-  for (const statement of statements) {
+  for (const statement of statements.filter(Boolean)) {
     await db.prepare(statement).run();
   }
 }
@@ -52,6 +65,7 @@ export async function createD1BookingHarness() {
     const db = await miniflare.getD1Database("DB");
     await applyMigration(db, "db/d1/migrations/0001_initial_schema.sql");
     await applyMigration(db, "db/d1/migrations/0002_booking_night_claims.sql");
+    await applyMigration(db, "db/d1/migrations/0003_booking_integrity_and_fk_indexes.sql");
 
     const bundled = await build({
       entryPoints: [resolve(root, "lib/d1-booking.ts")],

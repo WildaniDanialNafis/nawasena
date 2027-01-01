@@ -11,6 +11,8 @@ test("booking endpoint uses request-scoped D1 and preserves the three experiment
   const source = await read("app/api/booking/route.ts");
   assert.match(source, /getRequestD1/);
   assert.match(source, /createConfirmedBooking/);
+  assert.ok(source.includes("SELECT id, status FROM users WHERE id = ? LIMIT 1"));
+  assert.match(source, /USER_INACTIVE/);
   assert.match(source, /mode === "s0"/);
   assert.match(source, /mode === "s1"/);
   assert.match(source, /process\.env\.NODE_ENV === "production" && mode !== "s2"/);
@@ -46,6 +48,7 @@ test("D1 integration harness executes the production booking helper against isol
   assert.match(harness, /lib\/d1-booking\.ts/);
   assert.match(harness, /0001_initial_schema\.sql/);
   assert.match(harness, /0002_booking_night_claims\.sql/);
+  assert.match(harness, /0003_booking_integrity_and_fk_indexes\.sql/);
   assert.doesNotMatch(harness, /wrangler\.jsonc|remote:\s*true|database_id/);
   assert.match(integration, /Array\.from\(\{ length: 20 \}/);
   assert.match(integration, /fulfilled\.length, 1/);

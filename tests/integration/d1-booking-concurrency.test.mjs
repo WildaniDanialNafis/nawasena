@@ -31,6 +31,32 @@ test("production D1 booking helper is atomic under concurrent room-night claims"
   }
 
   const winningBookingId = fulfilled[0].value;
+
+  const fkViolations = await db.prepare("PRAGMA foreign_key_check").all();
+  assert.deepEqual(fkViolations.results, [], "all migrated D1 foreign-key relationships must be valid");
+
+  for (const [table, expectedIndex] of [
+    ["user_sessions", "ix_user_sessions_user_id"],
+    ["guest_feedback", "ix_guest_feedback_responded_by_admin_id"],
+    ["bookings", "ix_bookings_room_status_interval"],
+  ]) {
+    const indexes = await db.prepare("PRAGMA index_list('" + table + "')").all();
+    assert.ok(indexes.results.some((index) => index.name === expectedIndex), expectedIndex + " must exist");
+  }
+
+  await assert.rejects(
+    db.prepare("INSERT INTO bookings (user_id, room_id, check_in, check_out, status) VALUES (?, ?, ?, ?, 'confirmed')")
+      .bind(userId, roomId, "2027-02-30", "2027-03-02").run(),
+    /booking dates must be valid canonical YYYY-MM-DD dates/,
+    "the database must reject impossible calendar dates when API validation is bypassed",
+  );
+
+  await assert.rejects(
+    db.prepare("INSERT INTO booking_night_claims (room_id, stay_date, booking_id) VALUES (?, ?, ?)")
+      .bind(roomId, "2027-01-20", winningBookingId).run(),
+    /room-night claim must match a confirmed booking interval/,
+    "a claim must belong to its booking room and occupied interval",
+  );
   const bookingCount = await db.prepare("SELECT COUNT(*) AS count FROM bookings").first();
   const claimCount = await db.prepare("SELECT COUNT(*) AS count FROM booking_night_claims").first();
   assert.equal(bookingCount.count, 1);
@@ -59,6 +85,19 @@ test("production D1 booking helper is atomic under concurrent room-night claims"
   const afterRollbackClaims = await db.prepare("SELECT COUNT(*) AS count FROM booking_night_claims").first();
   assert.equal(afterRollbackBookings.count, 2, "failed claim must roll back its booking row");
   assert.equal(afterRollbackClaims.count, 4, "failed claim must not leave partial room-night rows");
+
+  // Direct status transitions must also release claims, outside the shared helper.
+  await db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").bind(adjacentBookingId).run();
+  const adjacentClaimsAfterDirectCancel = await db.prepare(
+    "SELECT COUNT(*) AS count FROM booking_night_claims WHERE booking_id = ?",
+  ).bind(adjacentBookingId).first();
+  assert.equal(adjacentClaimsAfterDirectCancel.count, 0, "database cancellation trigger must release claims");
+
+  await assert.rejects(
+    db.prepare("UPDATE bookings SET status = 'confirmed' WHERE id = ?").bind(adjacentBookingId).run(),
+    /cancelled bookings must be recreated/,
+    "a cancelled booking cannot be reactivated without rebuilding its claims",
+  );
 
   const cancelled = await cancelConfirmedBooking(db, winningBookingId);
   assert.equal(cancelled, true);

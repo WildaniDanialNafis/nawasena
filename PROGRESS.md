@@ -315,3 +315,42 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation after repair: pending exact-commit CI. The integration test did not execute in Run #59 because the unit-test stage stopped the quality gate first.
 - Safety: no production D1, remote migration, Wrangler preview, deployment, release, PR, merge, or main-branch operation.
 - Next step: rerun exact-SHA CI and inspect both unit and D1 integration results.
+
+### NB-GO-016 — Harden D1 schema integrity, foreign-key access paths, and booking lifecycle
+- Date: 2027-01-01
+- Candidate parent SHA: 04e054554c4e4df18a0d5ed6b02e447e5e0f9141183b96ce0f5175c46d395138
+- Objective: audit D1 schema constraints, foreign-key relationships, query indexes, and booking transaction/lifecycle paths; implement targeted database-level safeguards.
+- Inspection sources:
+  - GitHub branch `devtrack/go-by-code`, exact parent SHA above.
+  - `db/d1/migrations/0001_initial_schema.sql`, `0002_booking_night_claims.sql`.
+  - `lib/d1.ts`, `lib/d1-booking.ts`, `app/api/booking/route.ts`, `app/api/availability/route.ts`, `app/api/admin/reservations/route.ts`, `app/api/admin/feedback/route.ts`, `app/payment/_lib.ts`.
+  - `package.json`, `.github/workflows/ci.yml`, `wrangler.jsonc`.
+  - Context7 Cloudflare D1 documentation: D1 batch executes ordered statements in one SQLite transaction; foreign keys are enforced by default; child-key indexes support relational access paths.
+- Findings:
+  - Existing schema already has core FK and CHECK constraints, uniqueness for active pending payment per booking, and unique room-night claims.
+  - Missing child-key indexes were identified for `user_sessions.user_id` and `guest_feedback.responded_by_admin_id`.
+  - Availability queries filter by room, confirmed status, and interval; an aligned composite index was absent.
+  - Booking date validity was checked by API code but not by the database.
+  - Room-night claims had FK integrity but did not enforce that the claim's room/date belonged to the referenced confirmed booking.
+  - Cancellation cleanup was implemented in application batches only; a direct cancellation could leave claims unless it used the helper.
+  - The booking endpoint checked user existence but did not reject a disabled account.
+- Implementation:
+  - Additive migration `0003_booking_integrity_and_fk_indexes.sql` creates the three targeted indexes.
+  - Add database triggers validating canonical calendar dates on booking insert/update.
+  - Enforce that inserted/updated room-night claims match the referenced confirmed booking, room, and half-open stay interval.
+  - Release room-night claims on every confirmed-to-cancelled transition; reject cancelled-to-confirmed reactivation without a new booking transaction.
+  - Freeze a claimed confirmed booking's room/date tuple to prevent claim drift.
+  - Reject booking creation for disabled users at the route boundary.
+  - Extend the isolated Miniflare D1 harness and integration/unit contract tests for the new migration, FK check, indexes, invalid dates, invalid claims, cancellation cleanup, and reactivation rejection.
+- Validation plan:
+  - Exact-SHA GitHub Actions quality gate must pass, including unit tests, Miniflare D1 integration, Next.js build, and OpenNext Cloudflare build.
+  - Production D1 and remote migration remain NOT RUN.
+- Safety:
+  - CI workflow inspection found one workflow, `.github/workflows/ci.yml`, triggered by push on all branches, pull_request, and workflow_dispatch; it runs `npm ci` and `npm run quality:all` only.
+  - `quality:all` delegates to lint, typecheck, unit tests, isolated D1 integration, static checks, research sample validation, Next.js build, and `opennextjs-cloudflare build`; it does not invoke `cf:preview`, Wrangler, or deployment.
+  - `wrangler.jsonc` contains a production DB binding and a named staging environment; neither is read by the Miniflare harness. No Wrangler command was executed.
+  - No remote D1, migration deployment, production data, secret, preview, deployment, release, PR, merge, or main-branch operation performed.
+- After: integrity migration and regression coverage implemented in the candidate branch; runtime status pending exact-SHA CI.
+- Roadmap delta: D1 schema/booking integrity hardening IMPLEMENTED / VALIDATION PENDING.
+- Next step: inspect the exact-SHA CI run and repair failures from its logs without relaxing the acceptance criteria.
+
