@@ -161,3 +161,15 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: source inspection confirms the two malformed strings are repaired; exact-commit CI pending.
 - Safety: no local database, remote D1, preview, deployment, merge, PR, or main-branch operation.
 - Next step: inspect the quality gate on the repaired exact SHA and continue the failure/repair loop if needed.
+
+
+### NB-GO-006 — Strengthen SQL string syntax regression assertion
+- Date: 2027-01-01
+- Candidate parent: 3bb2b61a2e3f6dce5c594ef54d078cec7d144e274972594ae0d6df64265527f3
+- CI evidence reviewed:
+  - Run 53109428489 failed at ESLint with an unterminated string at app/payment/route.ts:434.
+  - Run 53109506488 failed at ESLint with the same class of unterminated string at app/payment/route.ts:433.
+- The two malformed SQL literals were converted to template literals in NB-GO-005.
+- Additional test refinement: replace an over-escaped newline regex with a direct assertion that the creation_not_found UPDATE is not a double-quoted JavaScript string.
+- Validation: source assertion inspected; exact-commit CI pending.
+- Next step: inspect final candidate CI and repair any new failure using its job log.
