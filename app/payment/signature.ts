@@ -13,7 +13,7 @@ export function verifyNotificationSignature(
 
   // Midtrans signature_key is a 128-character SHA-512 hex digest. Buffer.from(..., "hex")
   // silently accepts some malformed strings, so reject non-canonical values before decoding.
-  if (!/^[a-f\\d]{128}$/i.test(payload.signature_key)) return false;
+  if (!/^[a-f\d]{128}$/i.test(payload.signature_key)) return false;
 
   const expected = createHash("sha512")
     .update(`${payload.order_id}${payload.status_code}${payload.gross_amount}${signatureSecretKey}`)
