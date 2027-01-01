@@ -757,3 +757,23 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Repair: updated the assertion to match the parameterless catch and retained the check that a retryable `MidtransStatusApiError(503,...)` is created.
 - Acceptance criteria unchanged. Full exact-SHA CI must pass before NB-GO-038 is complete.
 - Safety: no live provider, production D1, migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
+
+
+### NB-GO-038 — Exact-SHA validation addendum
+- Date: 2027-01-01
+- Candidate SHA validated: `fc652723295327db001aa20e14508a09073ab9bbcf70a3dd40f972750189194f`.
+- GitHub Actions Run #124: `53133744454`; job `164535887662`; conclusion: SUCCESS; exact commit matched candidate SHA.
+- All job steps passed: setup, checkout, Node setup, dependency installation, full source quality gate, post steps, and complete job.
+- Evidence:
+  - ESLint: 0 errors, 4 warnings.
+  - Next.js conventions: 56 source files passed.
+  - TypeScript typecheck passed.
+  - Unit tests: 144/144 passed.
+  - D1 integration tests: 9/9 passed, including duplicate production webhook delivery idempotency and transient 429 logging redaction.
+  - Static syntax checks and research sample validation passed.
+  - Next.js production build passed; 41 static pages generated.
+  - OpenNext Cloudflare build passed; build completed successfully.
+- Remaining warnings: 4 existing ESLint warnings (React provider/useContext modernization and two unused eslint-disable directives); Node `punycode` and `url.parse()` deprecations; GitHub Actions setup-node@v4 Node.js 20 runtime deprecation; OpenNext Cloudflare Node.js middleware and Cache Components support warnings. No errors.
+- Validation boundary: this is exact-SHA CI and isolated local D1 integration evidence only. It does not establish production runtime behavior or live Midtrans compatibility.
+- Acceptance criteria remain unchanged. Final NB-GO-038 completion remains pending a second exact-SHA CI run after this append-only validation record.
+- Safety: no live Midtrans request, credentials access, production D1, remote migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
