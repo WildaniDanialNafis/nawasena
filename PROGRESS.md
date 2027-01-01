@@ -871,3 +871,21 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Repair: removed the unused local declarations only. No acceptance criterion or runtime behavior changed.
 - Repair commit: `add8fad282558790e8d9706814049eaf70f948f840b2f9edeb3c9461c6be8970`.
 - Next validation: run the complete quality gate on the final post-repair SHA. The failed run is retained as evidence; it is not counted as a test pass.
+
+
+### NB-GO-040 — Instrumentasi artefak untuk audit white-box OpenNext
+- Date: 2027-01-01
+- Branch: `devtrack/go-by-code`.
+- Verified source build evidence: CI Run #145 (`53136828676`) passed all quality steps for source SHA `1249855d97fca499165ec9da525aa3d0383b6b2b3de71aedcd2de497c3f82f91`. Its logs explicitly report `.open-next/worker.js` saved and OpenNext build complete.
+- Evidence gap discovered: Run #145 produced no GitHub Actions artifacts. Therefore the generated Worker bundle could not be retrieved for direct white-box inspection. The build-success log alone is not evidence that the Worker bundle excludes or isolates MySQL code.
+- Fixed audit criteria:
+  1. Retain the complete generated `.open-next/` output as a short-lived CI artifact after the full quality gate succeeds.
+  2. Inspect the Worker entry, server-function bundles, middleware bundles, manifests, and generated chunks from that exact commit.
+  3. Search for MySQL package/runtime symbols and the verifier's `lib/db.ts` path, then trace static/dynamic import reachability rather than treating string presence alone as proof of executable reachability.
+  4. Confirm the route's guard and dynamic-import boundary in emitted code, including whether the MySQL module is separately emitted or bundled into a reachable chunk.
+  5. Preserve the artifact's source SHA and workflow run identity in the audit report.
+  6. Do not run Wrangler preview, deploy, or remote operations for this inspection.
+- Implementation: CI now uploads the complete `.open-next/` directory as artifact `nawasena-opennext-runtime-${github.sha}`, only after `quality:all` succeeds, with a 7-day retention period and an error if the build output is missing.
+- Workflow instrumentation commit: `1ad83692230b5c83151b14a437c80f9d5e3aee15331ce0ddab4be3c2f27121c0`.
+- Validation: pending a fresh exact-SHA CI run and artifact retrieval. This is instrumentation only; no runtime application code changed.
+- Next: download the artifact from the new CI run and perform source/bundle-level dependency and import-reachability analysis. Then proceed to clean D1 migration validation.
