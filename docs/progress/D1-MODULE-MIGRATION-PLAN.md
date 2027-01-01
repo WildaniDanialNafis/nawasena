@@ -1,5 +1,7 @@
 # D1 Module Migration Plan
 
+> **Addendum 2027-01-02:** baseline dan status BELUM DITERAPKAN di bawah adalah riwayat desain, bukan status terkini. Runtime hosted D1 dan bukti pengujian modul pada kandidat tercatat di [AUDIT_STATUS.md](../../AUDIT_STATUS.md). Rencana pengujian tetap dipertahankan; klaim code-level tidak mencakup staging, production, maupun provider nyata.
+
 Baseline: e964cd0ef857ee24ba7262a4365f8d4e77e0814cbcd8c944ef206be78523a8a5
 
 **All implementation items below: BELUM DITERAPKAN — BELUM DIUJI.**

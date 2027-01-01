@@ -1,5 +1,7 @@
 # Nawasena Runtime Completion Audit
 
+> **Addendum rekonsiliasi (2027-01-02):** temuan dan bukti artifact Run #149 di bawah dipertahankan sebagai riwayat, bukan status HEAD. Perbaikan F-001–F-006 pada scope audit terkini, bukti artifact MySQL-free (batas scanner), CI, dan pekerjaan F-007 tercatat di [AUDIT_STATUS.md](../AUDIT_STATUS.md). Nomor temuan historis F-01 hingga F-06 dalam dokumen ini bukan ID backlog F-001 hingga F-007. Status release tetap NO-GO; tidak ada live testing.
+
 **Audit date:** 2027-01-01  
 **Audited branch:** `devtrack/go-by-code`  
 **Baseline commit:** `5a03ed68d8b2300c6393ecdd6b8954984273c300ab00435e07adfa77966758f5`  

@@ -1,5 +1,9 @@
 # D1 Runtime Access Contract
 
+> **Kontrak terkini pada kandidat `devtrack/go-by-code` (2027-01-02).** Hosted `app/api/verify/route.ts:1–7` selalu mengembalikan 404; tidak ada adapter MySQL di handler tersebut. Research V4 memakai `research/v4/local-server.mjs:7–27`, server loopback dengan database MySQL terisolasi, dan verifier lokal. Semua modul hosted menggunakan D1 per request; `lib/d1-context.ts:10–12` adalah batas binding. Batch booking atomik memakai klaim unik, maksimal 365 malam dan satu array JSON terikat (`lib/d1-booking.ts:18–58`); trigger migrasi 0007 membatasi insert/perubahan interval. Migrations 0001–0007 dan regresi diuji dalam CI disposable, bukan database remote. Hasil pemindaian artifact dan tujuh gate ada di [AUDIT_STATUS.md](../AUDIT_STATUS.md).
+>
+> Bagian lama di bawah adalah riwayat audit kontrak dan tidak menggantikan addendum ini. Jangan menjalankan migration remote, preview, atau deployment berdasarkan dokumen ini.
+
 Status: Core hosted application paths use request-scoped D1. The MySQL-backed `/api/verify` handler is now guarded by explicit local Research V4 opt-in plus a loopback-only request host; it defers loading the MySQL adapter until after both checks. This is source-level isolation, not proof from a deployed Worker artifact. See [Runtime Completion Audit](./RUNTIME-COMPLETION-AUDIT.md).
 
 ## Request-scoped binding

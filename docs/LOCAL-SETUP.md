@@ -1,5 +1,7 @@
 # Local setup — Nawasena Stay V4.0.1
 
+> **Catatan kandidat D1 (2027-01-02):** prosedur di bawah merupakan launcher legacy MySQL/demo dan ngrok, bukan prosedur runtime Worker D1. Jangan menjalankannya untuk audit code-only atau menganggapnya berhasil menyediakan binding D1. Setup lokal Worker harus memakai binding D1 disposable yang telah diperiksa; tidak ada preview atau smoke test Worker yang diklaim lulus. Lihat [status audit](../AUDIT_STATUS.md) dan [README](../README.md).
+
 1. Ekstrak ZIP.
 2. Buka terminal pada folder hasil ekstraksi proyek `nawasena`.
 3. Jalankan satu perintah: `bash JALANKAN-NAWASENA.sh`.

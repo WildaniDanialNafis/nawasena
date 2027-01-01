@@ -1,5 +1,7 @@
 # Cloudflare D1 migration — implementation plan
 
+> **Konteks historis (2027-01-02):** status, arsitektur deployment, perintah, dan rencana fase di bawah dicatat pada baseline lama. Kandidat `devtrack/go-by-code` telah memiliki runtime D1, migrasi 0001–0007, CI lokal terisolasi, dan build OpenNext. Lihat [status audit berbasis SHA](../AUDIT_STATUS.md) untuk bukti terkini. Rencana deployment/remote migration bukan instruksi eksekusi atau persetujuan; release dan staging belum diverifikasi dalam audit ini.
+
 Status: **Phase 1 schema baseline reviewed; Phase 2 MySQL query inventory and D1 query contract added; application is not yet D1-backed.**
 
 Phase 1 review: see [D1 schema review](./D1-SCHEMA-REVIEW.md). The initial migration was syntax-smoke-tested with SQLite in memory; this is not a Cloudflare D1 integration test.

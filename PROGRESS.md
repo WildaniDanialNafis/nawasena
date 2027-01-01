@@ -910,3 +910,13 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Batas validasi: inspeksi offline artifact CI; tidak menjalankan Wrangler preview, Worker, Cloudflare account, D1 remote, MySQL live, secret, atau provider.
 - Dokumen diperbarui: `docs/RUNTIME-COMPLETION-AUDIT.md` dan `docs/D1-RUNTIME-ACCESS-CONTRACT.md`.
 - Tidak ada perubahan acceptance criteria, PR, merge, deploy, remote migration, atau perubahan `main`.
+
+
+### NB-GO-041 — Reconcile code-level audit documentation (F-007)
+- Date: 2027-01-02 (Asia/Jakarta). Branch: `devtrack/go-by-code`. Audited source SHA: `a3e477a138e1507207733e13fa53b8a3a7d33d087f67d57031fb0455c06f7b0a`.
+- Before: earlier sections record baseline TODOs, guarded-but-bundled MySQL, and incomplete D1 migration. These are historical evidence, not current status. No historical entry is edited or removed.
+- Source evidence: Batch 06 exact patch (+155/-18, nine files) enforced a 365-night maximum at parser/helper/D1 layers and a fixed-size bound JSON parameter list while retaining atomic room-night claims.
+- CI: [run #166](https://github.com/WildaniDanialNafis/nawasena/actions/runs/53202834281), job 164753672719, SUCCESS on audited SHA; 149/149 unit and 25/25 integration, no failed/skipped. ESLint 0 errors and 4 warnings. OpenNext build and hosted MySQL boundary passed; artifact 18427246759 digest `bf634b9132bab450d09275f0f76948bc1d77a05f27e413c80f42f9c859133838` independently matched.
+- After: [AUDIT_STATUS.md](AUDIT_STATUS.md) is the current bounded audit summary with the seven unchanged acceptance gates, F-001–F-006 verified, and F-007 pending exact documentation candidate approval/CI. README, runtime contract, migration plans and legacy setup now distinguish D1 hosted runtime from isolated MySQL research and historical plans.
+- Roadmap: 7/7 technical gates passed on the audited source SHA; overall Code-Level GO remains NO-GO pending F-007 and verification of all gates on its final SHA. Release remains NO-GO; live/staging/production, full research trials and provider evidence are outside the code-only audit.
+- Next: exact diff approval, candidate CI/artifact verification and final gate review. Do not create an additional commit merely to record CI. No deployment, production/staging operation, remote database, credentials, Linear, Slack, merge or main change.
