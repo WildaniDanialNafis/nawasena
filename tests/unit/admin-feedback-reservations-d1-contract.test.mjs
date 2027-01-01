@@ -21,7 +21,7 @@ test("feedback response and reservation cancellation audit writes use D1 batches
 test("reservation cancellation checks paid/refund state before changing booking status",async()=>{
  const route=await readFile(resolve(root,"app/api/admin/reservations/route.ts"),"utf8");
  const migration=await readFile(resolve(root,"db/d1/migrations/0004_payment_reservation_lifecycle_integrity.sql"),"utf8");
- assert.match(route,/p\\.status IN \\('paid','partially_refunded'\\)/);
+ assert.ok(route.includes("p.status IN ('paid','partially_refunded')"));
  assert.match(route,/REFUND_RESOLUTION_REQUIRED/);
  assert.match(migration,/trg_payment_requires_confirmed_booking_insert/);
  assert.match(migration,/trg_payment_paid_requires_confirmed_booking/);
