@@ -524,6 +524,7 @@ test("production notification route returns 503 for transient Midtrans rate limi
   const previousEnv = Object.fromEntries(envKeys.map((key) => [key, process.env[key]]));
   const previousFetch = globalThis.fetch;
   const previousDb = globalThis.__NAWASENA_TEST_D1;
+  const previousConsoleError = console.error;
   try {
     process.env.MIDTRANS_MERCHANT_ID = "G123456789";
     process.env.MIDTRANS_CLIENT_KEY = "SB-Mid-client-integration";
