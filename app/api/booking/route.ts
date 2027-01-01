@@ -21,6 +21,14 @@ export async function POST(request: Request) {
   const mode = new URL(request.url).searchParams.get("mode") ?? "s2";
   if (!isBookingMode(mode)) return jsonError("mode harus salah satu dari s0, s1, atau s2.", 400, "INVALID_MODE");
 
+  if (process.env.NODE_ENV === "production" && mode !== "s2") {
+    return jsonError(
+      "Mode eksperimen hanya tersedia di lingkungan pengembangan.",
+      403,
+      "EXPERIMENT_MODE_DISABLED",
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();

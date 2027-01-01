@@ -13,6 +13,8 @@ test("booking endpoint uses request-scoped D1 and preserves the three experiment
   assert.match(source, /createConfirmedBooking/);
   assert.match(source, /mode === "s0"/);
   assert.match(source, /mode === "s1"/);
+  assert.match(source, /process\.env\.NODE_ENV === "production" && mode !== "s2"/);
+  assert.match(source, /EXPERIMENT_MODE_DISABLED/);
   assert.match(source, /searchParams\.get\("mode"\) \?\? "s2"/);
   assert.match(source, /S1 deliberately retains a check-then-insert race/);
   assert.match(source, /isNightClaimConflict/);

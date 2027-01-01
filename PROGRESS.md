@@ -188,3 +188,17 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: source/test changes inspected; exact-commit CI pending.
 - Safety: no database operation, local command, preview, deployment, merge, PR, or main-branch change.
 - Next step: inspect the exact-SHA CI run and repair any remaining failure based on its log.
+
+### NB-GO-008 — Disable race-prone booking experiment modes in production
+- Date: 2027-01-01
+- Candidate parent SHA: aa1172a06632b09bd9b02d0e799f21514eb8929148a8a7177d2a16bd0cc5058e
+- Scope:
+  - app/api/booking/route.ts
+  - tests/unit/d1-booking-route-contract.test.mjs
+  - PROGRESS.md
+- Finding: the booking API exposed S0 direct-insert and S1 check-then-insert race experiment modes through a request query parameter without restricting production. The default S2 mode already uses atomic D1 room-night claims.
+- Change: production now rejects S0 and S1 with HTTP 403 / EXPERIMENT_MODE_DISABLED; S2 remains available. Development retains the three experiment modes for controlled comparison.
+- Regression coverage: assert the production mode guard and error code in the D1 booking route contract test.
+- Validation: source and test diff prepared; exact-commit CI pending. Local D1 integration and concurrency runtime tests NOT RUN.
+- Safety: no D1 migration, local/remote database operation, Wrangler preview, deployment, release, merge, PR, or main-branch change.
+- Next step: inspect exact-SHA GitHub Actions; repair failures from logs, then add isolated local D1 integration/concurrency evidence.
