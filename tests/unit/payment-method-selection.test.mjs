@@ -55,11 +55,11 @@ test("payment status sync uses an atomic guarded D1 update for status and provid
   assert.match(reconciliation, /const allowedTransition =/);
   assert.match(reconciliation, /status = CASE WHEN/);
   assert.match(reconciliation, /provider_status = CASE WHEN/);
-  assert.match(reconciliation, /status <> 'paid' OR \\? IN \\('refunded', 'partially_refunded'\\)/);
-  assert.match(reconciliation, /status <> 'partially_refunded' OR \\? = 'refunded'/);
-  assert.match(reconciliation, /status NOT IN \\('cancelled', 'expired', 'failed'\\)/);
-  assert.match(reconciliation, /COALESCE\\(\\?, provider_status\\)/);
-  assert.doesNotMatch(lib, /FOR UPDATE|beginTransaction|connection\\.commit/);
+  assert.match(reconciliation, /status <> 'paid' OR \? IN \('refunded', 'partially_refunded'\)/);
+  assert.match(reconciliation, /status <> 'partially_refunded' OR \? = 'refunded'/);
+  assert.match(reconciliation, /status NOT IN \('cancelled', 'expired', 'failed'\)/);
+  assert.match(reconciliation, /COALESCE\(\?, provider_status\)/);
+  assert.doesNotMatch(lib, /FOR UPDATE|beginTransaction|connection\.commit/);
 });
 
 test("expired external payments must be verified with Midtrans before they are expired locally", async () => {
@@ -91,9 +91,9 @@ test("ambiguous Snap creation outcomes stay pending and are reconciled before an
 
 test("local expiry does not override the authoritative Midtrans status", async () => {
   const reconciliation = await read("app/payment/reconciliation.ts");
-  assert.match(reconciliation, /const nextStatus = mapProviderStatus\\(providerStatus\\)/);
+  assert.match(reconciliation, /const nextStatus = mapProviderStatus\(providerStatus\)/);
   assert.match(reconciliation, /status = CASE WHEN/);
-  assert.doesNotMatch(reconciliation, /UPDATE payment_transactions[\\s\\S]*?SET status = 'expired'[\\s\\S]*?expires_at/);
+  assert.doesNotMatch(reconciliation, /UPDATE payment_transactions[\s\S]*?SET status = 'expired'[\s\S]*?expires_at/);
 });
 
 test("manual status refresh supports refund reconciliation after a missed webhook", async () => {
