@@ -898,3 +898,15 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validasi perbaikan: menunggu CI baru; artifact harus benar-benar muncul pada API artifacts sebelum dianggap berhasil.
 - Catatan white-box: output Next.js mencantumkan /api/verify sebagai static route (○), sementara source handler tetap memuat dynamic import @/lib/db. Klasifikasi route pada build log tidak cukup untuk menyimpulkan handler tidak ada di Worker; harus diverifikasi pada output OpenNext.
 - Tidak ada preview, deploy, operasi D1 remote, PR, merge, atau perubahan main.
+
+### NB-GO-040 — Hasil audit white-box artifact OpenNext
+- Date: 2027-01-01
+- Source SHA yang diaudit: `2f702b50f74032aed12e9b5ccd1763fc247c775761cd329785f65721272c9de4`.
+- GitHub Actions Run #149: `53137417346`, conclusion SUCCESS; seluruh quality gate dan OpenNext build selesai pada SHA yang sama.
+- Artifact: ID `18401110844`, nama `nawasena-opennext-runtime-2f702b50f74032aed12e9b5ccd1763fc247c775761cd329785f65721272c9de4`, ukuran 6.366.191 byte, SHA-256 `9421e0bdcc499689bc26963fb80c4f88ba9cc37a6592b8f1d00817d5fa73b2b3`. Hasil ekstraksi berisi 1.476 file (sekitar 29 MiB).
+- Bukti white-box: manifest server mendaftarkan `/api/verify`; emitted route loader memuat chunk `lib_db`; chunk tersebut memuat dynamic import ke root server chunk; root server chunk memuat implementasi MySQL2 dan factory `createPool` dari `lib/db.ts`. Handler hasil kompilasi tetap mempertahankan pemeriksaan `NAWASENA_RESEARCH_MODE`, penolakan `NAWASENA_ALLOW_REMOTE_RESEARCH=true`, hostname loopback, validasi parameter, baru kemudian dynamic import dan permintaan koneksi. Middleware/proxy juga memiliki kebijakan fail-closed tambahan untuk endpoint tersebut.
+- Finding F-06: **MySQL2 masih dibundel di server function Worker dan jalur dynamic import ke adapter tetap ada.** Guard saat ini mencegah request hosted normal mencapai jalur tersebut, tetapi tidak memenuhi target artifact yang bebas dari adapter MySQL. Ini adalah utang batas deployment/kompatibilitas, bukan bukti exploit aktif atau bukti bahwa koneksi MySQL berhasil di Cloudflare.
+- Keputusan: jangan klaim Worker bundle MySQL-free; jangan hapus `mysql2` karena masih dipakai harness Research V4 lokal. Langkah berikutnya adalah memisahkan verifier lokal Research V4 dari kompilasi Worker hosted, menjaga kontrak respons dan query lokal, lalu membangun ulang serta mengaudit artifact exact-SHA.
+- Batas validasi: inspeksi offline artifact CI; tidak menjalankan Wrangler preview, Worker, Cloudflare account, D1 remote, MySQL live, secret, atau provider.
+- Dokumen diperbarui: `docs/RUNTIME-COMPLETION-AUDIT.md` dan `docs/D1-RUNTIME-ACCESS-CONTRACT.md`.
+- Tidak ada perubahan acceptance criteria, PR, merge, deploy, remote migration, atau perubahan `main`.
