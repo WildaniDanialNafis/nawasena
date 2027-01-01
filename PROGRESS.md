@@ -502,3 +502,12 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation after repair: pending exact-SHA GitHub Actions.
 - Safety: no production D1, remote migration, Midtrans request, Wrangler preview/deploy, release, PR, merge, or main-branch operation.
 - Next: inspect exact-SHA CI, including the new Miniflare integration scenarios, and repair only evidence-backed failures.
+
+
+### NB-GO-026 — Align reconciliation source contract with extracted production module
+- Date: 2027-01-01
+- Parent SHA: f1fd1a0460ed893d273af8e7882e11bfd190f6a024a37760b5903c97d351329c
+- Finding: the reconciliation extraction moved the atomic refund event insert and guarded payment projection from `app/payment/_lib.ts` into `app/payment/reconciliation.ts`, while the existing source-contract test still searched only the old file.
+- Change: update the source-contract test to assert the D1 batch, event insert, monotonic refund projection, and stale timestamp guard in the new production module. Acceptance behavior and assertions are unchanged; only the authoritative source path is updated.
+- Validation: exact-SHA CI for the previous candidate is still running; this compatibility correction will be validated on its own exact SHA.
+- Safety: no production D1, Midtrans request, Wrangler, preview, deployment, release, PR, merge, or main-branch operation.

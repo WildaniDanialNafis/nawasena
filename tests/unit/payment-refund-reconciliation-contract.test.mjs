@@ -18,6 +18,7 @@ test("refund migration stores provider totals and idempotent refund event eviden
 
 test("Midtrans reconciliation validates refund totals and persists deduplicated evidence atomically", async () => {
   const source = await read("app/payment/_lib.ts");
+  const reconciliation = await read("app/payment/reconciliation.ts");
   const parser = await read("app/payment/refunds.ts");
   assert.match(source, /refund_amount/);
   assert.match(parser, /Status refund penuh Midtrans tidak cocok/);
