@@ -112,6 +112,10 @@ test("strict research runner isolates DB, forbids public target, stores raw requ
   const suite = await read("research/v4/run-experiment-suite.sh");
   const validator = await read("research/v4/validate-run.mjs");
   assert.match(runner, /DB_NAME !== REQUIRED_DB/);
+  assert.match(runner, /research database host must be loopback/);
+  assert.match(runner, /redirect: "error"/);
+  assert.match(runner, /health\.body\?\.database !== "mysql"/);
+  assert.match(runner, /health\.body\?\.database_name !== REQUIRED_DB/);
   assert.match(runner, /public tunnels and remote hosts are forbidden/);
   assert.match(runner, /request-level\.csv/);
   assert.match(runner, /artifact_sha256/);
@@ -121,6 +125,7 @@ test("strict research runner isolates DB, forbids public target, stores raw requ
   assert.match(suite, /node --env-file=\.env research\/v4\/local-server\.mjs/);
   const localServer = await read("research/v4/local-server.mjs");
   assert.match(localServer, /const hostname = "127\.0\.0\.1"/);
+  assert.match(localServer, /DB_NAME !== "hotel_booking_research_v4"/);
   assert.match(localServer, /\.listen\(port, hostname\)/);
   assert.match(localServer, /dev: process\.env\.NODE_ENV !== "production"/);
   assert.match(localServer, /req\.socket\.remoteAddress !== hostname/);

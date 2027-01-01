@@ -28,7 +28,7 @@ async function loadRoute() {
           loader: "js",
           contents: args.path === "next-server"
             ? 'export const NextResponse = { json(body, init = {}) { return new Response(JSON.stringify(body), { ...init, headers: { "content-type": "application/json", ...(init.headers ?? {}) } }); } };'
-            : `export function createStandalonePool() { globalThis.__VERIFY_CONNECTION_REQUESTS++; return { async getConnection() { return { async execute(sql) { globalThis.__VERIFY_QUERIES.push(sql); if (sql.includes("JOIN bookings b")) return [[{ booking_a_id: 1, booking_b_id: 2 }]]; if (sql.includes("confirmed_count")) return [[{ confirmed_count: 2 }]]; return [[{ total_count: 2, invalid_count: 0 }]]; }, release() { globalThis.__VERIFY_RELEASES++; } }; } }; }`,
+            : `export function createStandalonePool() { globalThis.__VERIFY_CONNECTION_REQUESTS++; return { async getConnection() { return { async execute(sql) { globalThis.__VERIFY_QUERIES.push(sql); if (sql === "SELECT DATABASE() AS name") return [[{ name: globalThis.__VERIFY_DATABASE_NAME }]]; if (sql.includes("JOIN bookings b")) return [[{ booking_a_id: 1, booking_b_id: 2 }]]; if (sql.includes("confirmed_count")) return [[{ confirmed_count: 2 }]]; return [[{ total_count: 2, invalid_count: 0 }]]; }, release() { globalThis.__VERIFY_RELEASES++; } }; } }; }`,
         }));
       },
     }],
@@ -38,6 +38,7 @@ async function loadRoute() {
   globalThis.__VERIFY_CONNECTION_REQUESTS = 0;
   globalThis.__VERIFY_RELEASES = 0;
   globalThis.__VERIFY_QUERIES = queries;
+  globalThis.__VERIFY_DATABASE_NAME = "hotel_booking_research_v4";
   const route = await import(pathToFileURL(modulePath).href);
   return {
     route,
@@ -46,6 +47,7 @@ async function loadRoute() {
       delete globalThis.__VERIFY_CONNECTION_REQUESTS;
       delete globalThis.__VERIFY_RELEASES;
       delete globalThis.__VERIFY_QUERIES;
+      delete globalThis.__VERIFY_DATABASE_NAME;
       await rm(tempDir, { recursive: true, force: true });
     },
   };
@@ -55,7 +57,9 @@ test("hosted and non-opted-in requests fail closed before MySQL is loaded", asyn
   const harness = await loadRoute();
   const previousMode = process.env.NAWASENA_RESEARCH_MODE;
   const previousRemote = process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
+  const previousDbName = process.env.DB_NAME;
   try {
+    process.env.DB_NAME = "hotel_booking_research_v4";
     process.env.NAWASENA_RESEARCH_MODE = "true";
     process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = "false";
     const hosted = await harness.route.GET(new Request("https://nawasena.example/api/verify"));
@@ -74,6 +78,14 @@ test("hosted and non-opted-in requests fail closed before MySQL is loaded", asyn
     assert.equal(harness.stats().connectionRequests, 0);
 
     process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = "false";
+    for (const dbName of [undefined, "hotel_booking", "hotel_booking_research_v4_other"]) {
+      if (dbName === undefined) delete process.env.DB_NAME;
+      else process.env.DB_NAME = dbName;
+      const wrongDb = await harness.route.GET(new Request("http://127.0.0.1:3100/api/verify"));
+      assert.equal(wrongDb.status, 404);
+      assert.equal(harness.stats().connectionRequests, 0);
+    }
+    process.env.DB_NAME = "hotel_booking_research_v4";
     const previousHost = process.env.DB_HOST;
     try {
       process.env.DB_HOST = "remote-db.example.invalid";
@@ -89,6 +101,8 @@ test("hosted and non-opted-in requests fail closed before MySQL is loaded", asyn
     else process.env.NAWASENA_RESEARCH_MODE = previousMode;
     if (previousRemote === undefined) delete process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
     else process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = previousRemote;
+    if (previousDbName === undefined) delete process.env.DB_NAME;
+    else process.env.DB_NAME = previousDbName;
     await harness.dispose();
   }
 });
@@ -97,7 +111,9 @@ test("explicit localhost Research V4 request preserves verifier response contrac
   const harness = await loadRoute();
   const previousMode = process.env.NAWASENA_RESEARCH_MODE;
   const previousRemote = process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
+  const previousDbName = process.env.DB_NAME;
   try {
+    process.env.DB_NAME = "hotel_booking_research_v4";
     process.env.NAWASENA_RESEARCH_MODE = "true";
     process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = "false";
     const invalid = await harness.route.GET(new Request("http://127.0.0.1:3100/api/verify?accepted=-1"));
@@ -123,12 +139,41 @@ test("explicit localhost Research V4 request preserves verifier response contrac
     });
     assert.equal(harness.stats().connectionRequests, 1);
     assert.equal(harness.stats().releases, 1);
-    assert.equal(harness.stats().queries.length, 3);
+    assert.equal(harness.stats().queries[0], "SELECT DATABASE() AS name");
+    assert.equal(harness.stats().queries.slice(1).length, 3);
   } finally {
     if (previousMode === undefined) delete process.env.NAWASENA_RESEARCH_MODE;
     else process.env.NAWASENA_RESEARCH_MODE = previousMode;
     if (previousRemote === undefined) delete process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
     else process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = previousRemote;
+    if (previousDbName === undefined) delete process.env.DB_NAME;
+    else process.env.DB_NAME = previousDbName;
+    await harness.dispose();
+  }
+});
+
+test("verifier refuses an unexpected connected database before reading booking data", async () => {
+  const harness = await loadRoute();
+  const previousMode = process.env.NAWASENA_RESEARCH_MODE;
+  const previousRemote = process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
+  const previousDbName = process.env.DB_NAME;
+  try {
+    process.env.NAWASENA_RESEARCH_MODE = "true";
+    process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = "false";
+    process.env.DB_NAME = "hotel_booking_research_v4";
+    globalThis.__VERIFY_DATABASE_NAME = "hotel_booking";
+    const response = await harness.route.GET(new Request("http://127.0.0.1:3100/api/verify"));
+    assert.equal(response.status, 500);
+    assert.deepEqual(harness.stats().queries, ["SELECT DATABASE() AS name"]);
+    assert.equal(harness.stats().connectionRequests, 1);
+    assert.equal(harness.stats().releases, 1);
+  } finally {
+    if (previousMode === undefined) delete process.env.NAWASENA_RESEARCH_MODE;
+    else process.env.NAWASENA_RESEARCH_MODE = previousMode;
+    if (previousRemote === undefined) delete process.env.NAWASENA_ALLOW_REMOTE_RESEARCH;
+    else process.env.NAWASENA_ALLOW_REMOTE_RESEARCH = previousRemote;
+    if (previousDbName === undefined) delete process.env.DB_NAME;
+    else process.env.DB_NAME = previousDbName;
     await harness.dispose();
   }
 });

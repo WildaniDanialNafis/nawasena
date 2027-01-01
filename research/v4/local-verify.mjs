@@ -20,6 +20,7 @@ function percent(value) {
 function isLocalResearchRequest(request) {
   if (process.env.NAWASENA_RESEARCH_MODE !== "true") return false;
   if (process.env.NAWASENA_ALLOW_REMOTE_RESEARCH === "true") return false;
+  if (process.env.DB_NAME !== "hotel_booking_research_v4") return false;
   if (!["localhost", "127.0.0.1", "::1"].includes(process.env.DB_HOST || "127.0.0.1")) return false;
 
   const hostname = new URL(request.url).hostname;
@@ -54,6 +55,10 @@ export async function GET(request) {
   try {
     // Load the legacy MySQL adapter only after the local-only guard has passed.
     connection = await (await getPool()).getConnection();
+    const [databaseRows] = await connection.execute("SELECT DATABASE() AS name");
+    if (databaseRows[0]?.name !== "hotel_booking_research_v4") {
+      throw new Error("Connected database did not match the isolated research database.");
+    }
 
     // Exact pairwise half-open interval check: [check_in, check_out).
     const [pairs] = await connection.execute(

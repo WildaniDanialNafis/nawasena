@@ -46,8 +46,10 @@ function requireConfig() {
   if (!existsSync(resolve(ROOT, "package-lock.json"))) throw new Error("STRICT RESEARCH REFUSED: package-lock.json is required. Run npm install on this machine first, then retain the generated lockfile.");
   if (PROFILE !== "thesis" && PROFILE !== "pilot") throw new Error("RESEARCH_PROFILE must be thesis or pilot.");
   if (process.env.DB_NAME !== REQUIRED_DB) throw new Error(`REFUSED: DB_NAME must be exactly ${REQUIRED_DB}. Never run destructive experiments on hotel_booking.`);
+  if (!["localhost", "127.0.0.1", "::1"].includes(process.env.DB_HOST || "127.0.0.1")) throw new Error("REFUSED: research database host must be loopback.");
   const url = new URL(BASE_URL);
   if (!new Set(["127.0.0.1", "localhost", "[::1]"]).has(url.hostname)) throw new Error("REFUSED: experiment target must be localhost; public tunnels and remote hosts are forbidden.");
+  if (url.protocol !== "http:" || url.username || url.password || url.pathname !== "/" || url.search || url.hash) throw new Error("REFUSED: experiment target must be a plain loopback HTTP origin.");
   if (!Number.isInteger(BASE_SEED) || BASE_SEED < 1 || BASE_SEED > 4294967295) throw new Error("RESEARCH_SEED must be an integer from 1 to 4294967295.");
   if (!Number.isInteger(S1_DELAY_MS) || S1_DELAY_MS < 0 || S1_DELAY_MS > 1000) throw new Error("S1_RACE_DELAY_MS must be between 0 and 1000.");
   if (!Number.isInteger(REQUEST_TIMEOUT_MS) || REQUEST_TIMEOUT_MS < 1000 || REQUEST_TIMEOUT_MS > 600000) throw new Error("REQUEST_TIMEOUT_MS must be 1000–600000 ms.");
@@ -117,7 +119,7 @@ async function readEnvironment(pool, dataset, config, sourceHashes) {
 async function fetchJson(path, options = {}) {
   const started = performance.now();
   try {
-    const response = await fetch(`${BASE_URL}${path}`, { ...options, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    const response = await fetch(`${BASE_URL}${path}`, { ...options, redirect: "error", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     const text = await response.text();
     let body = {};
     try { body = text ? JSON.parse(text) : {}; } catch { body = { code: "NON_JSON_RESPONSE" }; }
@@ -231,8 +233,9 @@ async function main() {
     if (Number(baselineOverlap[0]?.pair_count) !== 0) throw new Error("Current baseline is not overlap-free; re-seed the isolated research database.");
 
     const health = await fetchJson("/api/health");
-    if (health.status !== 200 || health.body?.success !== true || health.body?.version !== "4.0.1") {
-      throw new Error(`Local application readiness/version failed (${health.status}; ${health.body?.version || "no version"}). Start application V4.0.1 locally with DB_NAME=${REQUIRED_DB}.`);
+    if (health.status !== 200 || health.body?.success !== true || health.body?.version !== "4.0.1"
+        || health.body?.database !== "mysql" || health.body?.database_name !== REQUIRED_DB) {
+      throw new Error(`Local application readiness/database identity failed (${health.status}; ${health.body?.version || "no version"}). Start application V4.0.1 locally with DB_NAME=${REQUIRED_DB}.`);
     }
     const sourceHashes = await shaSourceFiles(DATASET_PATH);
     const environment = await readEnvironment(pool, dataset, factors, sourceHashes);

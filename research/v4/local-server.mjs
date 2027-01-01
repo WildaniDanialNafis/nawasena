@@ -8,6 +8,9 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invali
 if (process.env.NAWASENA_RESEARCH_MODE !== "true" || process.env.NAWASENA_ALLOW_REMOTE_RESEARCH === "true") {
   throw new Error("Local research server requires explicit local-only opt-in.");
 }
+if (process.env.DB_NAME !== "hotel_booking_research_v4") {
+  throw new Error("Local research server requires the exact isolated research database.");
+}
 if (!["localhost", "127.0.0.1", "::1"].includes(process.env.DB_HOST || "127.0.0.1")) {
   throw new Error("Local research server requires a loopback database host.");
 }
