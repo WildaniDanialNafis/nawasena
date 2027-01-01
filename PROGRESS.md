@@ -713,3 +713,31 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: pending.
 - Roadmap: transient Midtrans rate-limit response moves from source/unit-level coverage to production-route integration coverage only after CI passes.
 - Safety: no production D1, live Midtrans request, migration, Wrangler command, deployment, PR, merge, release, or main operation.
+
+
+### NB-GO-038 — Webhook duplicate delivery idempotency and logging redaction
+- Date: 2027-01-01
+- Baseline: `devtrack/go-by-code`; parent SHA: `b7b41c91336a2c5baa2d7207f99290d360dc75d8593863f1ff2293eda9758e98`.
+- Objective: verify repeated signed Midtrans notifications are financially idempotent and ensure webhook/provider exception details cannot leak through application logs.
+- Audit findings:
+  - The notification route re-fetches authoritative Get Status for every delivery; existing refund event inserts use a stable provider refund identity and `INSERT OR IGNORE` within the same D1 batch as the payment projection.
+  - Duplicate delivery did not yet have a production-route integration test.
+  - The webhook route logged raw Error objects. Midtrans Get Status exceptions included raw transport messages and up to 240 characters of provider response body, which could contain identifiers or personal data.
+- Acceptance criteria fixed before validation:
+  1. Two deliveries of the same valid signed notification must each return the established successful response when the authoritative provider state is valid.
+  2. Both deliveries must re-fetch authoritative provider status; repeated processing of the same stable refund event must leave exactly one refund ledger row and the same cumulative refund amount.
+  3. Duplicate delivery must not cancel the booking or release reserved night claims.
+  4. Retryable provider failures must retain HTTP 503 semantics while logs contain only safe structured metadata (status code and retryable flag), never raw response body, exception message/stack, order ID, signature, or customer PII.
+  5. Generic webhook failures must log only a safe error class/name, not the raw exception message or stack.
+  6. Production notification route and D1 reconciliation code are exercised with deterministic fixtures and ephemeral Miniflare D1; no live Midtrans call.
+  7. Exact-SHA GitHub Actions must pass the complete quality gate; no production D1, migration, Wrangler preview/deploy, PR, merge, release, or main-branch operation.
+- Implementation:
+  - Removed transport exception detail and provider response body from `MidtransStatusApiError` messages.
+  - Replaced raw webhook Error-object logging with structured safe metadata.
+  - Added a production-route duplicate-delivery integration test that verifies two provider lookups, two successful responses, one refund ledger event, unchanged refund total, confirmed booking, and retained room-night claims.
+  - Strengthened the transient 429 integration test with sentinel PII/provider-body/signature/order-ID log-redaction assertions.
+- Validation: pending exact-SHA GitHub Actions. No local commands executed.
+- After: pending exact-SHA validation.
+- Roadmap delta: webhook duplicate-delivery behavior and sensitive logging move from audit findings to executable regression coverage; completion depends on exact-SHA CI.
+- Production safety: no live Midtrans request, credentials read, production D1, remote migration, Wrangler command, preview, deploy, release, PR, merge, or main-branch operation.
+- Next: inspect the exact final SHA Actions run, all jobs and steps, and repair any evidence-backed failures without relaxing these criteria.
