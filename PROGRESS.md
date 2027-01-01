@@ -863,3 +863,11 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation boundary: this is white-box source and isolated route-test coverage. It does not prove the generated OpenNext Worker artifact omits or cannot load the MySQL adapter; artifact inspection remains a separate acceptance item before claiming the Worker bundle is MySQL-free.
 - Safety: no secrets, Cloudflare account, production/staging D1, MySQL live database, Wrangler command, remote migration, preview, deployment, PR, merge, release, or `main` operation.
 - Next: verify the exact final branch SHA through GitHub Actions, inspect the resulting build artifacts/source map for any reachable MySQL verifier dependency, then begin clean-database D1 migration validation.
+
+
+### NB-GO-039 — White-box test lint repair addendum
+- Failure evidence: GitHub Actions Run #143 `53136731136`, job `164545184728`, exact candidate SHA `7c2caf40a097aa9ecc15d6b68f0edf1d14d9d8a67766405d2a9209e242445686`. Checkout and dependency installation passed; `npm run quality:all` stopped in ESLint before typecheck/tests/build.
+- Root cause: two unused local counters in the newly added integration test; the test already tracks these values through its isolated global adapter instrumentation.
+- Repair: removed the unused local declarations only. No acceptance criterion or runtime behavior changed.
+- Repair commit: `add8fad282558790e8d9706814049eaf70f948f840b2f9edeb3c9461c6be8970`.
+- Next validation: run the complete quality gate on the final post-repair SHA. The failed run is retained as evidence; it is not counted as a test pass.
