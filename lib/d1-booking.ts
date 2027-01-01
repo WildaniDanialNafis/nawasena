@@ -39,8 +39,21 @@ export function buildConfirmedBookingStatements(db: D1Database, input: Confirmed
     "INSERT INTO bookings (user_id, room_id, check_in, check_out, status) VALUES (?, ?, ?, ?, 'confirmed')",
     [input.userId, input.roomId, input.checkIn, input.checkOut],
   );
-  const placeholders = dates.map(() => "(?, ?, last_insert_rowid())").join(", ");
-  const values = dates.flatMap((date) => [input.roomId, date] as const);
+
+  // Do not rely on last_insert_rowid(): D1 batch statements may execute on
+  // different SQLite connections. Resolve the row inserted by this batch
+  // using its full booking identity instead.
+  const placeholders = dates.map(
+    () => "(?, ?, (SELECT id FROM bookings WHERE user_id = ? AND room_id = ? AND check_in = ? AND check_out = ? AND status = 'confirmed' ORDER BY id DESC LIMIT 1))",
+  ).join(", ");
+  const values = dates.flatMap((date) => [
+    input.roomId,
+    date,
+    input.userId,
+    input.roomId,
+    input.checkIn,
+    input.checkOut,
+  ] as const);
   const claims = d1Statement(
     db,
     "INSERT INTO booking_night_claims (room_id, stay_date, booking_id) VALUES " + placeholders,

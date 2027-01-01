@@ -13,7 +13,9 @@ test("D1 booking model enforces half-open room-night claims atomically", async (
   assert.match(helper, /bookingStayDates/);
   assert.match(helper, /cursor < end\.getTime\(\)/);
   assert.match(helper, /d1Batch\(db, buildConfirmedBookingStatements/);
-  assert.match(helper, /last_insert_rowid\(\)/);
+  assert.doesNotMatch(helper, /last_insert_rowid\(\)/);
+  assert.match(helper, /SELECT id FROM bookings WHERE user_id = \? AND room_id = \? AND check_in = \? AND check_out = \? AND status = 'confirmed'/);
+  assert.match(helper, /ORDER BY id DESC LIMIT 1/);
   assert.match(helper, /booking_night_claims/);
   assert.match(helper, /cancelConfirmedBooking/);
   assert.match(migration, /PRIMARY KEY \(room_id, stay_date\)/);

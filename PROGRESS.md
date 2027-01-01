@@ -279,3 +279,29 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation after change: pending exact-commit CI. This is a test-order adjustment, not a production behavior change.
 - Safety: no production helper or migration changed; no remote D1, Wrangler, deployment, release, PR, or main-branch operation.
 - Next step: execute exact-SHA CI; if a later booking still fails after a rolled-back batch, treat it as a production-helper/runtime contract defect and expand scope explicitly.
+
+
+### NB-GO-014 — Replace connection-local booking ID lookup in D1 batch
+- Date: 2027-01-01
+- Candidate parent SHA: 02fc88c34d1ab23f9cc97c7dee19d2db02efe57a4894f5f4a70efb8a8a23e18f
+- Scope:
+  - lib/d1-booking.ts
+  - tests/unit/d1-booking-contract.test.mjs
+  - PROGRESS.md
+- Approval: user explicitly approved expanding the implementation scope to include the production booking helper after CI Run #58 exposed a repeated-booking foreign-key failure.
+- Failure evidence: GitHub Actions run 53112231690, job 164468527691, step "Run full source quality gate". The 128 existing unit tests passed. The isolated D1 integration test passed the 20-request concurrency assertions, then failed on the next adjacent booking with SQLITE_CONSTRAINT_FOREIGNKEY.
+- Root cause: the room-night claim INSERT used last_insert_rowid() in a separate statement in a D1 batch. This connection-local SQLite function is not a safe way to carry the preceding INSERT's generated ID across D1 batch statements.
+- Repair:
+  - Keep the booking INSERT and claim INSERT in the same atomic D1 batch.
+  - Resolve the just-inserted confirmed booking by its full identity (user_id, room_id, check_in, check_out, status), ordered by descending ID, in each claim value expression.
+  - Bind every identity value as a prepared-statement parameter; no user-controlled SQL interpolation.
+  - Update the source contract test to reject last_insert_rowid() and require the identity-based lookup.
+- Acceptance criteria remain unchanged:
+  - Exactly 1 of 20 concurrent identical stays succeeds; 19 fail on room-night uniqueness.
+  - A partial overlap fails and rolls back both booking and claims.
+  - Adjacent half-open stays are accepted.
+  - Cancellation releases claims and permits rebooking.
+  - The test uses only ephemeral Miniflare D1 and does not load Wrangler/production configuration.
+- Validation after repair: PENDING exact-commit CI. No runtime pass is claimed yet.
+- Safety: no production D1, remote migration, Wrangler preview, deployment, release, PR, merge, or main-branch operation.
+- Next step: run exact-SHA CI; inspect the complete job and integration logs, repair any further failure without changing acceptance criteria, and repeat until green.
