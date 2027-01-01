@@ -377,3 +377,18 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Validation: corrected test committed; exact-SHA CI rerun pending. No production D1, Wrangler, preview, or deployment executed.
 - Roadmap delta: contract test aligned with schema ownership; lifecycle validation pending.
 - Next: inspect the new exact-SHA CI run and repair any further failures without relaxing acceptance criteria.
+
+
+### NB-GO-019 — Add provider refund ledger and reconciliation totals
+- Date: 2027-01-01
+- Parent SHA: 0ff9984266999882f1c8769dc397e5ab5f132467c9f92766ccf2a30e1f28d4b6
+- Objective: persist provider-authoritative refund totals and idempotent refund-attempt evidence, and expose gross/refunded/net values in the admin payment dashboard.
+- Evidence: GitHub inspection of payment helper, notification, admin payment API/dashboard, migrations 0001–0004, D1 harness, tests, package scripts, CI workflow and Wrangler config; Context7 Midtrans Get Status API documentation confirms `refund_amount` and `refunds` fields.
+- Findings: existing reconciliation mapped refund states but did not persist refund totals or individual provider refund attempts; admin projection exposed gross amount only. Existing partial-refund rows cannot be assigned a trustworthy historical amount without provider reconciliation.
+- Implementation: migration 0005 adds refund totals, reconciliation timestamp, idempotent refund event ledger keyed by SHA-256 of canonical provider event JSON, uniqueness, bounded refund amounts, and monotonic refund-total enforcement. Reconciliation validates provider totals and atomically persists event evidence and payment projection through D1 batch. Existing partially-refunded rows are marked amount-unknown until provider sync; existing full-refund rows are backfilled to gross. Admin API/dashboard expose gross, refunded and net amounts.
+- Acceptance: full refund equals gross; partial refund is positive and below gross; replay is idempotent; totals cannot decrease or exceed gross; event amount cannot exceed gross; admin projection exposes gross/refunded/net; isolated D1 integration and exact-SHA CI pass.
+- Validation: pending exact-SHA CI; runtime behavior not yet claimed.
+- Production safety: only candidate branch source, additive migration, tests and progress documentation. CI push workflow runs quality gate only; no Wrangler, preview or deployment step. No production D1, remote migration, payment/refund mutation, Midtrans refund request, preview, deploy, release, PR, merge or main operation.
+- After: implementation committed on candidate branch; validation pending.
+- Roadmap delta: refund ledger and provider reconciliation IMPLEMENTED / VALIDATION PENDING.
+- Next: inspect exact-SHA CI and repair failures without changing acceptance criteria.

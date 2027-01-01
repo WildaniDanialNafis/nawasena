@@ -142,3 +142,24 @@ test("payment and reservation lifecycle remains consistent across cancellation r
   const fkViolations = await db.prepare("PRAGMA foreign_key_check").all();
   assert.deepEqual(fkViolations.results, []);
 });
+
+
+test("D1 refund ledger is monotonic, bounded, and idempotent per provider refund event", async (t) => {
+  const harness = await createD1BookingHarness(); t.after(() => harness.dispose());
+  const { db, userId, roomId, createConfirmedBooking } = harness;
+  const bookingId = await createConfirmedBooking(db, { userId, roomId, checkIn: "2027-03-01", checkOut: "2027-03-03" });
+  await db.prepare("INSERT INTO payment_transactions (booking_id, order_id, amount, status, provider_status) VALUES (?, ?, ?, 'paid', 'settlement')").bind(bookingId, "NWS-REFUND-001", 1300000).run();
+  const payment = await db.prepare("SELECT id FROM payment_transactions WHERE order_id=?").bind("NWS-REFUND-001").first();
+  await db.prepare("UPDATE payment_transactions SET refund_amount=200000, refund_checked_at='2027-01-01T00:00:00Z' WHERE id=?").bind(payment.id).run();
+  const eventSql = "INSERT OR IGNORE INTO payment_refund_events (payment_id, provider_refund_key, amount, payload_json) VALUES (?, ?, ?, ?)";
+  await db.prepare(eventSql).bind(payment.id, "a".repeat(64), 200000, '{"amount":200000,"reason":"guest_request"}').run();
+  await db.prepare(eventSql).bind(payment.id, "a".repeat(64), 200000, '{"amount":200000,"reason":"guest_request"}').run();
+  const eventCount = await db.prepare("SELECT COUNT(*) AS count FROM payment_refund_events WHERE payment_id=?").bind(payment.id).first();
+  assert.equal(eventCount.count, 1);
+  await assert.rejects(db.prepare("UPDATE payment_transactions SET refund_amount=100000 WHERE id=?").bind(payment.id).run(), /payment refund amount cannot decrease/);
+  await assert.rejects(db.prepare("UPDATE payment_transactions SET refund_amount=1300001 WHERE id=?").bind(payment.id).run(), /CHECK constraint/);
+  await assert.rejects(db.prepare("INSERT INTO payment_refund_events (payment_id, provider_refund_key, amount, payload_json) VALUES (?, ?, ?, ?)").bind(payment.id, "b".repeat(64), 1300001, '{"amount":1300001}').run(), /refund event amount exceeds payment amount/);
+  const row = await db.prepare("SELECT amount, refund_amount, amount-refund_amount AS net_amount FROM payment_transactions WHERE id=?").bind(payment.id).first();
+  assert.equal(row.amount, 1300000); assert.equal(row.refund_amount, 200000); assert.equal(row.net_amount, 1100000);
+  const fkViolations = await db.prepare("PRAGMA foreign_key_check").all(); assert.deepEqual(fkViolations.results, []);
+});

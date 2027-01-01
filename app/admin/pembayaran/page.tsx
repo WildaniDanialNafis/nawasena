@@ -14,6 +14,9 @@ type PaymentRow = {
   booking_id: number;
   order_id: string | null;
   amount: number;
+  refunded_amount: number | null;
+  net_amount: number | null;
+  refund_checked_at: string | null;
   currency: string;
   status: PaymentStatus;
   provider_status: string | null;
@@ -140,6 +143,8 @@ export default function AdminPaymentsPage() {
     { key: "booking_id", label: "Tamu & reservasi", render: (row) => <div className="payment-guest-cell"><strong>{row.guest_name}</strong><small>{row.guest_email}</small><small>#{String(row.booking_id).padStart(4, "0")} · {row.room_name} ({row.room_type})</small></div>, sortValue: (row) => row.booking_id, exportValue: (row) => `#${row.booking_id} · ${row.guest_name} · ${row.guest_email}` },
     { key: "stay_dates", label: "Periode menginap", render: (row) => <div className="payment-stay-cell"><strong>{date(row.check_in)}</strong><small>Sampai {date(row.check_out)}</small></div>, sortValue: (row) => row.check_in, exportValue: (row) => `${row.check_in} – ${row.check_out}` },
     { key: "amount", label: "Nominal", render: (row) => <div className="payment-amount-cell"><strong>{currency(row.amount)}</strong>{row.is_estimate && <small>Estimasi tagihan</small>}</div>, sortValue: (row) => row.amount, exportValue: (row) => row.amount },
+    { key: "refunded_amount", label: "Dana dikembalikan", render: (row) => <div className="payment-amount-cell"><strong>{row.refunded_amount === null ? "Belum direkonsiliasi" : currency(row.refunded_amount)}</strong><small>{row.refund_checked_at ? `Provider diperiksa ${dateTime(row.refund_checked_at)}` : "Belum ada bukti refund provider"}</small></div>, sortValue: (row) => row.refunded_amount ?? -1, exportValue: (row) => row.refunded_amount ?? "belum direkonsiliasi" },
+    { key: "net_amount", label: "Nominal bersih", render: (row) => <strong>{row.net_amount === null ? "Belum diketahui" : currency(row.net_amount)}</strong>, sortValue: (row) => row.net_amount ?? -1, exportValue: (row) => row.net_amount ?? "belum diketahui" },
     { key: "status", label: "Status pembayaran", render: (row) => <div className="payment-status-cell"><StatusBadge tone={statusTone(row)} className="payment-status-pill">{statusLabel(row)}</StatusBadge>{row.provider_status && !row.provider_status.startsWith("local_simulation_") && <small>{humanize(row.provider_status)}</small>}</div>, sortValue: (row) => row.status, exportValue: (row) => `${row.status}${row.provider_status ? ` / ${row.provider_status}` : ""}` },
     { key: "payment_type", label: "Metode", render: (row) => <div className="payment-guest-cell"><strong>{row.provider_status?.startsWith("local_simulation_") ? "Simulasi lokal" : row.payment_type ? humanize(row.payment_type) : row.requested_payment_method && row.requested_payment_method !== "all" ? humanize(row.requested_payment_method) : "Semua metode"}</strong>{row.payment_type && row.requested_payment_method && row.requested_payment_method !== "all" && <small>Pilihan awal: {humanize(row.requested_payment_method)}</small>}</div>, sortValue: (row) => row.payment_type ?? row.requested_payment_method ?? "", exportValue: (row) => row.payment_type ?? (row.provider_status?.startsWith("local_simulation_") ? "simulasi lokal" : row.requested_payment_method ?? "all") },
     { key: "created_at", label: "Dibuat", render: (row) => dateTime(row.created_at), sortValue: (row) => row.created_at ?? "", exportValue: (row) => row.created_at ?? "—" },
@@ -151,7 +156,7 @@ export default function AdminPaymentsPage() {
 
   const verifiedPaidAmount = currency(counts.verified_paid_amount);
   const verifiedPaidStats = `${counts.verified_paid} transaksi terverifikasi`;
-  const searchText = useCallback((row: PaymentRow) => [row.payment_id, row.booking_id, row.order_id, row.transaction_id, row.guest_name, row.guest_email, row.room_name, row.room_type, row.status, row.provider_status, row.payment_type, row.requested_payment_method].filter(Boolean).join(" "), []);
+  const searchText = useCallback((row: PaymentRow) => [row.payment_id, row.booking_id, row.order_id, row.transaction_id, row.guest_name, row.guest_email, row.room_name, row.room_type, row.status, row.provider_status, row.payment_type, row.requested_payment_method, row.refunded_amount, row.net_amount].filter(Boolean).join(" "), []);
 
   return <div className="admin-page">
     <div className="admin-page-heading"><div><p className="section-kicker">KEUANGAN & TRANSAKSI</p><h1>Pembayaran</h1><p>Pantau seluruh percobaan transaksi, status provider, metode pembayaran, serta invoice setiap reservasi.</p></div><button className="button button-outline admin-refresh" type="button" disabled={loading} onClick={() => { setLoading(true); setError(""); setRetry((value) => value + 1); }}><Icon name="clock" size={16} /> Perbarui data</button></div>
