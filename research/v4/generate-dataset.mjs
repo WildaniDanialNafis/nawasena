@@ -39,6 +39,12 @@ function parseArgs(argv) {
 }
 
 function validateOptions(options) {
+  if (!Number.isSafeInteger(options.seed) || options.seed < 1 || options.seed > 0xffffffff) {
+    throw new Error("--seed harus bilangan bulat positif 32-bit (1–4294967295).");
+  }
+  if (![options.rooms, options.guests, options.horizonDays, options.experimentOffsetDays].every(Number.isSafeInteger)) {
+    throw new Error("Parameter jumlah dan horizon harus bilangan bulat.");
+  }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(options.baseDate)
       || new Date(`${options.baseDate}T00:00:00.000Z`).toISOString().slice(0, 10) !== options.baseDate) {
     throw new Error("--base-date harus tanggal kalender valid YYYY-MM-DD.");
