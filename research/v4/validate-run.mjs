@@ -6,6 +6,7 @@ import { parseCsv } from "./lib/csv.mjs";
 import { STATE_EVIDENCE_FILE, STATE_EVIDENCE_VERSION, assertStateArchive, sha256StateArchive } from "./lib/state-evidence.mjs";
 import { assertRequestEvidence } from "./lib/request-evidence.mjs";
 import { assertCapturedResearchIdentity } from "./local-db-identity.mjs";
+import { THESIS_LAUNCH_FILE, THESIS_LAUNCH_SOURCES, assertThesisLaunchEvidence } from "./lib/thesis-launch-evidence.mjs";
 
 const runDir = resolve(process.argv[2] || "research/v4/runs/latest");
 const requireAnalysis = process.argv.slice(3).includes("--require-analysis");
@@ -32,6 +33,7 @@ const sourceManifestPath = resolve(runDir, "source-manifest.json");
 const protocolDir = resolve(runDir, "protocol");
 const protocolFiles = ["THESIS-PROTOCOL.md", "DATA-DICTIONARY.md", "REFERENCES.md", "REFERENCES.bib"];
 const artifactPaths = [["trial-level.csv", trialPath], ["request-level.csv", requestPath], ["environment.json", environmentPath], ["source-manifest.json", sourceManifestPath], ["package-lock.json", packageLockPath], ["dataset/dataset.json", datasetPath], ["dataset/dataset-manifest.json", datasetManifestPath], ...protocolFiles.map((name) => [`protocol/${name}`, resolve(protocolDir, name)])];
+if (profile.profile === "thesis") artifactPaths.push([THESIS_LAUNCH_FILE, resolve(runDir, THESIS_LAUNCH_FILE)]);
 for (const [name, path] of artifactPaths) {
   const expected = profile.artifact_sha256?.[name];
   if (!expected) fail(`manifest lacks hash for ${name}.`);
@@ -115,6 +117,26 @@ for (const relative of ["research/v4/lib/request-evidence.mjs", "research/v4/lib
 }
 try { assertCapturedResearchIdentity(profile, sourceManifest, environmentFile); }
 catch (cause) { fail(cause.message); }
+if (profile.profile === "thesis") {
+  try {
+    const launch = await readJson(resolve(runDir, THESIS_LAUNCH_FILE));
+    assertThesisLaunchEvidence(launch, { gitCommit: environmentFile.git_commit, dataset,
+      databaseIdentity: environmentFile.database?.identity_sha256 });
+    assertThesisLaunchEvidence(launch, { gitCommit: profile.environment?.git_commit, dataset,
+      databaseIdentity: profile.environment?.database?.identity_sha256 });
+  } catch (cause) { fail(cause.message); }
+  for (const relative of THESIS_LAUNCH_SOURCES) {
+    const hash = profile.source_sha256?.[relative];
+    if (!/^[a-f0-9]{64}$/.test(hash || "") || sourceManifest.source_sha256?.[relative] !== hash || environmentFile.source_sha256?.[relative] !== hash) fail("missing or inconsistent thesis launcher source hash: " + relative);
+  }
+  for (const captured of [environmentFile, profile.environment]) {
+    if (!/^8\.4\./.test(String(captured?.database?.mysql_version || "")) || captured?.application?.booking_transaction_isolation !== "READ-COMMITTED"
+        || captured.application.base_url !== "http://127.0.0.1:3100" || captured.application.db_pool_size !== 20
+        || captured.application.s1_race_delay_ms !== 50 || captured.application.request_timeout_ms !== 30000
+        || captured.dataset?.seed !== 20261019 || captured.protocol?.factors?.seed !== 20261019) fail("thesis environment differs from frozen launch configuration.");
+  }
+  if (profile.factors?.seed !== 20261019) fail("thesis factor seed differs from frozen launch configuration.");
+}
 if (environmentFile.database?.database_name !== "hotel_booking_research_v4") fail("environment did not capture the isolated research database.");
 if (!/^8\./.test(String(environmentFile.database?.mysql_version || ""))) fail("completed run did not use the required MySQL 8.x environment.");
 const capturedSqlModes = String(environmentFile.database?.sql_mode || "").split(",");

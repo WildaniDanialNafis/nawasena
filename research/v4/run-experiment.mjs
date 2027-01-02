@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { performance } from "node:perf_hooks";
 import { createStandalonePool } from "../../scripts/db-config.mjs";
 import { readResearchIdentity } from "./local-db-identity.mjs";
+import { THESIS_LAUNCH_FILE, THESIS_LAUNCH_SOURCES, assertThesisLaunchEvidence } from "./lib/thesis-launch-evidence.mjs";
 import { buildTrialSchedule, buildWorkloadRequests } from "./lib/experiment-design.mjs";
 import { compareBookingRows, consistencyPercent, percentile, rounded } from "./lib/metrics.mjs";
 import { stringifyCsvRows } from "./lib/csv.mjs";
@@ -74,7 +75,7 @@ async function shaSourceFiles(datasetPath) {
     "research/v4/local-server.mjs", "research/v4/local-verify.mjs", "research/v4/local-api.mjs", "research/v4/local-db-identity.mjs",
     "research/v4/run-experiment.mjs", "research/v4/validate-run.mjs", "research/v4/analyze-results.mjs", "research/v4/lib/csv.mjs", "research/v4/lib/experiment-design.mjs", "research/v4/lib/request-evidence.mjs", "research/v4/lib/state-evidence.mjs", "research/v4/lib/ci-auth.mjs", "research/v4/lib/metrics.mjs", "research/v4/lib/statistics.mjs",
     "research/v4/THESIS-PROTOCOL.md", "research/v4/DATA-DICTIONARY.md", "research/v4/REFERENCES.md", "research/v4/REFERENCES.bib",
-    "package.json", "package-lock.json",
+    "package.json", "package-lock.json", ...THESIS_LAUNCH_SOURCES,
   ];
   const output = {};
   for (const relative of sourcePaths) {
@@ -202,6 +203,36 @@ async function inspectAfterTrial(pool, responses) {
 
 async function main() {
   requireConfig();
+  // Refuse a direct thesis invocation without the disposable launch contract
+  // before opening a database connection. The pilot path remains unchanged.
+  let thesisLaunch = null;
+  let thesisLaunchHash = null;
+  if (PROFILE === "thesis") {
+    if (["run-manifest.json", "run-status.json", "trial-level.csv", "trial-level.csv.partial",
+      "request-level.csv", "request-level.csv.partial", STATE_EVIDENCE_FILE, STATE_EVIDENCE_FILE + ".partial",
+      "package-lock.json", "protocol", "environment.json", "source-manifest.json", "analysis-manifest.json"]
+      .some((name) => existsSync(resolve(RUN_DIR, name)))) {
+      throw new Error("Thesis run directory already contains run evidence; choose a new directory.");
+    }
+    const dataset = JSON.parse(await readFile(DATASET_PATH, "utf8"));
+    const bytes = await readFile(resolve(RUN_DIR, THESIS_LAUNCH_FILE));
+    thesisLaunch = JSON.parse(bytes);
+    thesisLaunchHash = sha256(bytes);
+    const uuid = process.env.NAWASENA_RESEARCH_CI_UUID || "";
+    if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(uuid)
+        || !process.env.NAWASENA_RESEARCH_CI_PUBLIC_KEY || process.env.DB_HOST !== "127.0.0.1"
+        || process.env.DB_USER !== "research_ci" || BASE_URL !== "http://127.0.0.1:3100"
+        || BASE_SEED !== 20261019 || S1_DELAY_MS !== 50 || REQUEST_TIMEOUT_MS !== 30000
+        || process.env.DB_POOL_SIZE !== "20") {
+      throw new Error("Thesis requires the frozen disposable local launch configuration.");
+    }
+    const gitCommit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim();
+    if (execFileSync("git", ["status", "--porcelain=v1", "--untracked-files=all"], { cwd: ROOT, encoding: "utf8" }).trim()) {
+      throw new Error("Thesis requires a clean source checkout.");
+    }
+    assertThesisLaunchEvidence(thesisLaunch, { gitCommit, dataset,
+      databaseIdentity: createHash("sha256").update(REQUIRED_DB).update("\0").update(uuid.toLowerCase()).digest("hex") });
+  }
   await mkdir(RUN_DIR, { recursive: true });
   // Capture reproducibility inputs immediately, including for a failed/partial run.
   await copyFile(resolve(ROOT, "package-lock.json"), resolve(RUN_DIR, "package-lock.json"));
@@ -260,6 +291,10 @@ async function main() {
     environment.application.node_env = health.body.node_env;
     // The runner pool and the booking API pool are distinct sessions.
     environment.application.booking_transaction_isolation = health.body.booking_transaction_isolation;
+    if (thesisLaunch) {
+      assertThesisLaunchEvidence(thesisLaunch, { gitCommit: environment.git_commit, dataset, databaseIdentity });
+      if (!/^8\.4\./.test(mysqlVersion)) throw new Error("Thesis requires MySQL 8.4.");
+    }
 
     const [existingRun] = await pool.execute("SELECT run_id FROM research_v4_runs WHERE run_id=? LIMIT 1", [RUN_ID]);
     if (existingRun.length) throw new Error(`Run ID already exists in DB: ${RUN_ID}. Choose a new RESEARCH_RUN_DIR.`);
@@ -391,6 +426,16 @@ async function main() {
       "dataset/dataset.json": await digestFile(DATASET_PATH),
       "dataset/dataset-manifest.json": await digestFile(resolve(dirname(DATASET_PATH), "dataset-manifest.json")),
     };
+    if (thesisLaunch) {
+      if (await digestFile(resolve(RUN_DIR, THESIS_LAUNCH_FILE)) !== thesisLaunchHash) {
+        throw new Error("Thesis launch evidence changed during the run.");
+      }
+      if (execFileSync("git", ["rev-parse", "HEAD"], { cwd: ROOT, encoding: "utf8" }).trim() !== thesisLaunch.git_commit
+          || execFileSync("git", ["status", "--porcelain=v1", "--untracked-files=all"], { cwd: ROOT, encoding: "utf8" }).trim()) {
+        throw new Error("Thesis source changed during the run.");
+      }
+      artifactHashes[THESIS_LAUNCH_FILE] = thesisLaunchHash;
+    }
     const completedManifest = {
       status: "completed", run_id: RUN_ID, protocol_version: "4.0.0", profile: PROFILE, dataset_id: dataset.dataset_id,
       started_at_utc: startedAt.toISOString(), finished_at_utc: new Date().toISOString(), trial_count: resultRows.length,

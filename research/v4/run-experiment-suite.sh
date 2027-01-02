@@ -3,6 +3,13 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT_DIR"
 
+# Historical desktop pilot only. The final thesis path must use the pinned,
+# disposable launcher rather than the host MySQL/.env setup.
+if [[ "${RESEARCH_PROFILE:-thesis}" != pilot ]]; then
+  echo 'REFUSED: use npm run research:thesis with the separately approved launch arguments.' >&2
+  exit 2
+fi
+
 # Never perform setup as root directly: re-enter as the desktop/project owner.
 if [[ "${EUID:-$(id -u)}" -eq 0 && "${NAWASENA_RESEARCH_REEXEC:-0}" != "1" ]]; then
   RUN_AS_USER="${SUDO_USER:-}"
