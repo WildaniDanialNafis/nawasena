@@ -1,4 +1,5 @@
 import mysql from "mysql2/promise";
+import { researchCiAuth } from "../research/v4/lib/ci-auth.mjs";
 
 function positiveInteger(value, fallback) {
   const parsed = Number(value);
@@ -17,5 +18,6 @@ export function createStandalonePool() {
     queueLimit: 0,
     dateStrings: true,
     timezone: "Z",
+    ...researchCiAuth(),
   });
 }

@@ -10,6 +10,9 @@ export async function readResearchIdentity(db) {
       || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(row.server_uuid)) {
     throw new Error("Research database identity is not verified.");
   }
+  if (process.env.NAWASENA_RESEARCH_CI_UUID !== undefined && row.server_uuid.toLowerCase() !== process.env.NAWASENA_RESEARCH_CI_UUID.toLowerCase()) {
+    throw new Error("Research CI database UUID does not match its disposable container.");
+  }
   return createHash("sha256").update(RESEARCH_DB).update("\0").update(row.server_uuid.toLowerCase()).digest("hex");
 }
 

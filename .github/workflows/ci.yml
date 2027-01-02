@@ -77,6 +77,42 @@ jobs:
           retention-days: 7
           include-hidden-files: true
 
+  research_pilot:
+    name: Research V4 controlled pilot (disposable local MySQL)
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/devtrack/go-by-code' }}
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build local research server
+        run: npm run build
+      - name: Execute full pilot profile and validate evidence
+        run: bash research/v4/run-ci-pilot.sh
+      - name: Preserve pilot evidence (including failed partial runs)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: nawasena-research-pilot-${{ github.sha }}-${{ github.run_attempt }}
+          path: |
+            research/v4/runs/ci-pilot-${{ github.run_id }}-${{ github.run_attempt }}/
+            !research/v4/runs/ci-pilot-${{ github.run_id }}-${{ github.run_attempt }}/application.log
+          retention-days: 7
+          if-no-files-found: error
+
   deploy_staging:
     name: Deploy approved candidate to staging
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy_staging && inputs.staging_schema_ready && github.ref == 'refs/heads/devtrack/go-by-code' && inputs.expected_sha == github.sha }}
