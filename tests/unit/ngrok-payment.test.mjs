@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { computeExperimentSourceHashes } from "../../tests/scripts/experiment-source-files.mjs";
+import { computeExperimentSourceHashes, EXPERIMENT_SOURCE_FILES } from "../../tests/scripts/experiment-source-files.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (path) => readFile(resolve(root, path), "utf8");
@@ -66,9 +68,48 @@ test("root bootstrap reuses ngrok configuration without hard-coding a Linux user
   assert.doesNotMatch(script, /ngrok config add-authtoken [^\n]*[A-Za-z0-9_-]{20,}/);
 });
 
-test("ngrok-only development origin allowlist does not invalidate the stored experiment fingerprint", async () => {
+test("current runtime fingerprint differs from the historical experiment after the Workers rendering change", async () => {
   const hashes = await computeExperimentSourceHashes();
-  assert.equal(hashes["next.config.ts"], "7277d0de409fc7b4a4157d2c42597e8425e125389da213412362db5ff7d30bad");
+  assert.equal(hashes["next.config.ts"], "5c7dcb11f4e5d046d9bc7ae3645e58384e1979df516da80781f2bad12d844d71");
+  assert.notEqual(hashes["next.config.ts"], "7277d0de409fc7b4a4157d2c42597e8425e125389da213412362db5ff7d30bad");
+});
+
+test("ngrok-only development origin changes preserve the fingerprint but runtime settings invalidate it", async (t) => {
+  const cwd = await mkdtemp(resolve(tmpdir(), "nawasena-experiment-fingerprint-"));
+  t.after(() => rm(cwd, { recursive: true, force: true }));
+  // Run the actual hash implementation in an isolated copy; do not modify
+  // the working tree or rewrite any stored historical experiment evidence.
+  for (const entry of EXPERIMENT_SOURCE_FILES) {
+    const path = entry === "package.json#runtime-dependencies" ? "package.json" : entry;
+    const destination = resolve(cwd, path);
+    await mkdir(dirname(destination), { recursive: true });
+    await writeFile(destination, await readFile(resolve(root, path)));
+  }
+  const moduleUrl = new URL("../../tests/scripts/experiment-source-files.mjs", import.meta.url);
+  function hashFixture() {
+    const result = spawnSync(process.execPath, [
+      "--input-type=module",
+      "--eval",
+      `import { computeExperimentSourceHashes } from ${JSON.stringify(moduleUrl.href)}; console.log(JSON.stringify(await computeExperimentSourceHashes()));`,
+    ], { cwd, encoding: "utf8" });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  }
+  const current = await computeExperimentSourceHashes();
+  assert.deepEqual(hashFixture(), current);
+  const config = await read("next.config.ts");
+  const configPath = resolve(cwd, "next.config.ts");
+  const changedAllowlist = config.replace('"*.ngrok-free.app"', '"*.ngrok-example.test"');
+  assert.notEqual(changedAllowlist, config);
+  await writeFile(configPath, changedAllowlist);
+  assert.deepEqual(hashFixture(), current);
+  const changedRuntime = changedAllowlist.replace("cacheComponents: false", "cacheComponents: true");
+  assert.notEqual(changedRuntime, changedAllowlist);
+  await writeFile(configPath, changedRuntime);
+  const changedHashes = hashFixture();
+  assert.notEqual(changedHashes["next.config.ts"], current["next.config.ts"]);
+  assert.deepEqual(changedHashes, { ...current, "next.config.ts": changedHashes["next.config.ts"] });
 });
 
 
