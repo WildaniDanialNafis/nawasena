@@ -127,6 +127,8 @@ jobs:
             name: staging.name,
             account_id: accountId,
             keep_vars: true,
+            workers_dev: true,
+            preview_urls: false,
             main: config.main,
             compatibility_date: config.compatibility_date,
             compatibility_flags: config.compatibility_flags,
@@ -134,7 +136,7 @@ jobs:
             assets: config.assets,
             observability: config.observability,
             d1_databases: staging.d1_databases,
-            env: { staging: { name: staging.name, account_id: accountId, keep_vars: true, d1_databases: staging.d1_databases } }
+            env: { staging: { name: staging.name, account_id: accountId, d1_databases: staging.d1_databases } }
           };
           writeFileSync('wrangler.staging.generated.jsonc', JSON.stringify(target, null, 2), { flag: 'wx', mode: 0o600 });
           JS

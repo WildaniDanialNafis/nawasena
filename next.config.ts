@@ -5,8 +5,9 @@ const nextConfig: NextConfig = {
   /* config options here */
   // Allow ngrok free/reserved domains to load Next.js development assets from HTTPS tunnels.
   allowedDevOrigins: ["*.ngrok-free.app", "*.ngrok-free.dev", "*.ngrok.app", "*.ngrok.dev", "*.ngrok.io"],
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Avoid the Cache Components timer path that hangs in the staging Workers runtime.
+  cacheComponents: false,
+  partialPrefetching: false,
   turbopack: {
     rules: {
       "*.css": {
