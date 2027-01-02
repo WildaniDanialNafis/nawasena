@@ -932,3 +932,9 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Date: 2027-01-02 (Asia/Jakarta). Branch: `devtrack/go-by-code`. Parent: `3fbe0b2b57ef37aac137dee3f49331fcf555c875739ca9a3806321e31e61af3b`.
 - [T02B-LITERATURE-METHOD-ALIGNMENT.md](docs/progress/T02B-LITERATURE-METHOD-ALIGNMENT.md) supplements T02A with recent journal evidence, scope limits, RQ/hypotheses, experimental-unit design and independent oracle; no claim of empirical results or universal novelty.
 - T02C: review model and method with supervisor; then version protocol, bibliography and fingerprints consistently. Existing Code-Level GO and V4 execution/tests remain unchanged. Thesis gates not raised to PASS by documentation. No remote DB, production, secrets, merge main, deploy, Linear or Slack.
+
+### T02C — Online interval admission and locking contract proposal
+- Date: 2027-01-02 (Asia/Jakarta). Branch: `devtrack/go-by-code`. Parent: `594da7590e392ccf251fbe962c0cee0003301e5ad033ff9c8661a7601eb78f22`.
+- Before: T02B literature alignment; overlap predicate/fixture sequence and D1 atomics are not proof of native MySQL locking or all-writer claim completeness.
+- [T02C-INTERVAL-LOCKING-CONTRACT.md](docs/progress/T02C-INTERVAL-LOCKING-CONTRACT.md) proposes online non-preemptive admission (not optimum offline), conditional invariant proofs for MySQL/D1, source-line findings, current-read and writer assumptions, and independent admission/rollback/concurrency test matrix.
+- Validation: proposed documentation only, no executed new tests or experimental results; existing V4 and seven Code-Level GO criteria unchanged. TG-01 remains Open pending supervisor review and tests. T03A/T03B exact diffs and local execution require appropriate approval. No remote DB, production, secrets, deploy, merge main, Linear or Slack.
