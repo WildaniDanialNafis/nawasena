@@ -39,9 +39,9 @@ trap 'exit 143' TERM
 export MYSQL_ROOT_PASSWORD="$(openssl rand -hex 32)"
 export MYSQL_PASSWORD="$(openssl rand -hex 32)"
 [[ "$MYSQL_ROOT_PASSWORD" =~ ^[a-f0-9]{64}$ && "$MYSQL_PASSWORD" =~ ^[a-f0-9]{64}$ ]]
-export MYSQL_DATABASE=hotel_booking_research_v4 MYSQL_USER=research_ci
+export MYSQL_DATABASE=hotel_booking_research_v4
 cid="$(docker_local run --rm --detach --pull=always --publish 127.0.0.1::3306 \
-  --env MYSQL_ROOT_PASSWORD --env MYSQL_PASSWORD --env MYSQL_DATABASE --env MYSQL_USER \
+  --env MYSQL_ROOT_PASSWORD --env MYSQL_DATABASE \
   docker.io/library/mysql:8.4)"
 [[ "$cid" =~ ^[a-f0-9]{64}$ ]]
 image_id="$(docker_local inspect --format '{{.Image}}' "$cid")"
@@ -61,7 +61,26 @@ for schema in db/schema.sql db/rbac-schema.sql MIDTRANS-PAYMENT-SCHEMA.sql GUEST
   sed 's/\bhotel_booking\b/hotel_booking_research_v4/g' "$schema" | mysql_root
 done
 mysql_root < research/v4/schema-additions.sql
-mysql_root -e "REVOKE ALL PRIVILEGES ON hotel_booking_research_v4.* FROM 'research_ci'@'%'; GRANT SELECT, INSERT, UPDATE, DELETE ON hotel_booking_research_v4.* TO 'research_ci'@'%';"
+# Create the account explicitly after schema setup rather than depending on a
+# container-created database grant. Table-level grants avoid schema-name wildcard
+# semantics and never require revoking a grant that may not exist.
+printf "CREATE USER 'research_ci'@'%%' IDENTIFIED BY '%s';\n" "$MYSQL_PASSWORD" | mysql_root
+tables="$(mysql_root --batch --skip-column-names -e "SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA='hotel_booking_research_v4' AND TABLE_TYPE='BASE TABLE' ORDER BY TABLE_NAME")"
+[[ -n "$tables" ]]
+mapfile -t pilot_tables <<< "$tables"
+for table in "${pilot_tables[@]}"; do
+  [[ "$table" =~ ^[A-Za-z0-9_]+$ ]]
+  printf "GRANT SELECT, INSERT, UPDATE, DELETE ON \`hotel_booking_research_v4\`.\`%s\` TO 'research_ci'@'%%';\n" "$table" | mysql_root
+done
+# Fail closed on a missing/extra grant, wrong schema, global/schema privileges,
+# or GRANT OPTION. The CI account is fresh; no existing roles are assigned.
+grantee="CONCAT(QUOTE('research_ci'), '@', QUOTE('%'))"
+table_count="$(mysql_root --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE=$grantee")"
+valid_count="$(mysql_root --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.TABLE_PRIVILEGES WHERE GRANTEE=$grantee AND TABLE_SCHEMA='hotel_booking_research_v4' AND PRIVILEGE_TYPE IN ('SELECT','INSERT','UPDATE','DELETE') AND IS_GRANTABLE='NO'")"
+global_count="$(mysql_root --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.USER_PRIVILEGES WHERE GRANTEE=$grantee AND PRIVILEGE_TYPE <> 'USAGE'")"
+schema_count="$(mysql_root --batch --skip-column-names -e "SELECT COUNT(*) FROM information_schema.SCHEMA_PRIVILEGES WHERE GRANTEE=$grantee")"
+[[ "$table_count" == "$((4 * ${#pilot_tables[@]}))" && "$valid_count" == "$table_count" && "$global_count" == 0 && "$schema_count" == 0 ]]
+printf 'Disposable account verified: %s exact table DML grants, no global/schema privileges.\n' "$table_count"
 binding="$(docker_local port "$cid" 3306/tcp)"
 [[ "$binding" =~ ^127\.0\.0\.1:([0-9]+)$ ]]
 export DB_HOST=127.0.0.1 DB_PORT="${BASH_REMATCH[1]}" DB_NAME=hotel_booking_research_v4 DB_USER=research_ci DB_PASSWORD="$MYSQL_PASSWORD" DB_POOL_SIZE=20

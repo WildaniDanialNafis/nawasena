@@ -51,3 +51,18 @@ test("CI pilot only runs on approved branch pushes and uses the complete local e
   assert.match(runner, /"research\/v4\/run-ci-pilot.sh"/);
   assert.match(config, /\.\.\.researchCiAuth\(\)/);
 });
+
+test("pilot account is created explicitly with exact table DML grants and fail-closed privilege verification", async () => {
+  const launcher = await readFile(new URL("../../research/v4/run-ci-pilot.sh", import.meta.url), "utf8");
+  assert.doesNotMatch(launcher, /--env MYSQL_USER|--env MYSQL_PASSWORD|REVOKE ALL|GRANT ALL/);
+  const create = launcher.indexOf("CREATE USER 'research_ci'@");
+  const grant = launcher.indexOf("GRANT SELECT, INSERT, UPDATE, DELETE ON");
+  const verify = launcher.indexOf("information_schema.TABLE_PRIVILEGES");
+  const seed = launcher.indexOf("node research/v4/seed-research-db.mjs");
+  assert.ok(create >= 0 && create < grant && grant < verify && verify < seed);
+  assert.match(launcher, /TABLE_SCHEMA='hotel_booking_research_v4' AND TABLE_TYPE='BASE TABLE'/);
+  assert.match(launcher, /IS_GRANTABLE='NO'/);
+  assert.match(launcher, /information_schema.USER_PRIVILEGES/);
+  assert.match(launcher, /information_schema.SCHEMA_PRIVILEGES/);
+  assert.match(launcher, /"\$global_count" == 0 && "\$schema_count" == 0/);
+});

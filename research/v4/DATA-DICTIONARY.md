@@ -57,3 +57,7 @@ Trial and request CSV files contain exactly one header followed by data-only app
 ## Disposable CI pilot (T06A)
 
 The CI-only pilot uses a fresh MySQL 8.4 container, pinned server RSA public key and UUID, synthetic data with seed 20261019 and fixed base date 2026-10-19, local-only HTTP and exact pilot factors (24 trials, 720 requests). The pilot artifact retains dataset, source/lock/manifest snapshots, raw CSVs, compressed booking snapshots, image digest metadata and analysis outputs; incomplete runs retain partial evidence. The application log is excluded from upload. CI runners are ephemeral and shared; pilot latency is an instrumentation check only, not final thesis evidence. The job never runs on staging dispatch, never uses existing .env or cloud credentials and never changes the existing seven code-level gates. Final thesis observations require a distinct controlled run and supervisor-approved synthetic/calibration scope.
+
+### CI pilot account bootstrap correction (T06A1)
+
+CI #187 failed before dataset generation with MySQL error 1141 (no such grant). The disposable launcher must explicitly create the fresh research account, grant only four DML privileges per exact base table, and verify the resulting privilege metadata before any seed or experiment. No database-wide wildcard grant, inherited account, broader grant or ignored SQL error is permitted. The failure artifact contains image digest metadata only; it is not a pilot observation.
