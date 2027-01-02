@@ -16,7 +16,7 @@ on:
         type: string
         required: false
       staging_schema_ready:
-        description: "Owner confirmed staging D1 migrations through 0007 are applied"
+        description: "Owner confirmed staging D1 migrations through 0008 are applied"
         type: boolean
         default: false
 

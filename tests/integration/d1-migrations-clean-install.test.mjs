@@ -20,11 +20,13 @@ test("all D1 migrations install cleanly on an empty database with constraints an
       "0005_payment_refund_ledger",
       "0006_reconcile_booking_claims_ledger",
       "0007_limit_booking_duration",
+      "0008_enforce_complete_room_night_claims",
     ],
   );
 
   await applyMigration(db, "db/d1/migrations/0006_reconcile_booking_claims_ledger.sql");
   await applyMigration(db, "db/d1/migrations/0007_limit_booking_duration.sql");
+  await applyMigration(db, "db/d1/migrations/0008_enforce_complete_room_night_claims.sql");
   const reapplied = await db.prepare(
     "SELECT version, applied_at FROM schema_migrations ORDER BY version",
   ).all();
@@ -49,6 +51,11 @@ test("all D1 migrations install cleanly on an empty database with constraints an
     "trg_bookings_freeze_claimed_interval",
     "trg_bookings_limit_duration_insert",
     "trg_bookings_limit_duration_update",
+    "trg_bookings_claim_all_nights",
+    "trg_claims_protect_confirmed_delete",
+    "trg_claims_protect_confirmed_update",
+    "trg_bookings_prevent_replace",
+    "trg_bookings_freeze_id",
     "trg_payment_requires_confirmed_booking_insert",
     "trg_payment_paid_requires_confirmed_booking",
     "trg_booking_cancel_requires_refund_resolution",
@@ -79,21 +86,15 @@ test("all D1 migrations install cleanly on an empty database with constraints an
   ).bind(userId, roomId, "2027-03-01", "2027-03-03").run();
   const firstBookingId = firstBooking.meta.last_row_id;
 
-  await db.prepare(
-    "INSERT INTO booking_night_claims (room_id, stay_date, booking_id) VALUES (?, ?, ?)",
-  ).bind(roomId, "2027-03-01", firstBookingId).run();
-  await db.prepare(
-    "INSERT INTO booking_night_claims (room_id, stay_date, booking_id) VALUES (?, ?, ?)",
-  ).bind(roomId, "2027-03-02", firstBookingId).run();
-
-  const overlappingBooking = await db.prepare(
-    "INSERT INTO bookings (user_id, room_id, check_in, check_out, status) VALUES (?, ?, ?, ?, 'confirmed')",
-  ).bind(userId, roomId, "2027-03-01", "2027-03-02").run();
+  const nights = await db.prepare("SELECT stay_date FROM booking_night_claims WHERE booking_id = ? ORDER BY stay_date").bind(firstBookingId).all();
+  assert.deepEqual(nights.results.map((row) => row.stay_date), ["2027-03-01", "2027-03-02"]);
   await assert.rejects(
-    db.prepare(
-      "INSERT INTO booking_night_claims (room_id, stay_date, booking_id) VALUES (?, ?, ?)",
-    ).bind(roomId, "2027-03-01", overlappingBooking.meta.last_row_id).run(),
+    db.prepare("INSERT INTO bookings (user_id, room_id, check_in, check_out, status) VALUES (?, ?, ?, ?, 'confirmed')")
+      .bind(userId, roomId, "2027-03-01", "2027-03-02").run(),
+    /UNIQUE constraint failed.*booking_night_claims/,
   );
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM bookings").first()).n, 1);
+  assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM booking_night_claims").first()).n, 2);
 
   await db.prepare(
     "INSERT INTO payment_transactions (booking_id, order_id, amount, status) VALUES (?, ?, ?, 'pending')",

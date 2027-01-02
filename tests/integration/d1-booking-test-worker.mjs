@@ -28,8 +28,13 @@ export async function applyMigration(db, path) {
   }
   if (current.join("\n").trim()) statements.push(current.join("\n").trim());
 
-  for (const statement of statements.filter(Boolean)) {
-    await db.prepare(statement).run();
+  // 0008 must be atomic, including a rejected historical backfill.
+  if (path.endsWith("0008_enforce_complete_room_night_claims.sql")) {
+    await db.batch(statements.filter(Boolean).map((statement) => db.prepare(statement)));
+  } else {
+    for (const statement of statements.filter(Boolean)) {
+      await db.prepare(statement).run();
+    }
   }
 }
 
@@ -38,7 +43,7 @@ export async function applyMigration(db, path) {
  * production booking helper. No Wrangler config, account credentials, or
  * remote D1 binding is read by this harness.
  */
-export async function createD1BookingHarness({ includeAdminDashboard = false, includeAdminAccess = false, includeAdminRoles = false, includeBookingRoutes = false } = {}) {
+export async function createD1BookingHarness({ includeAdminDashboard = false, includeAdminAccess = false, includeAdminRoles = false, includeBookingRoutes = false, legacySchema = false } = {}) {
   const tempDir = await mkdtemp(join(tmpdir(), "nawasena-d1-booking-"));
   const miniflare = new Miniflare({
     workers: [{
@@ -70,6 +75,7 @@ export async function createD1BookingHarness({ includeAdminDashboard = false, in
     await applyMigration(db, "db/d1/migrations/0005_payment_refund_ledger.sql");
     await applyMigration(db, "db/d1/migrations/0006_reconcile_booking_claims_ledger.sql");
     await applyMigration(db, "db/d1/migrations/0007_limit_booking_duration.sql");
+    if (!legacySchema) await applyMigration(db, "db/d1/migrations/0008_enforce_complete_room_night_claims.sql");
 
     const bundled = await build({
       entryPoints: [resolve(root, "lib/d1-booking.ts")],

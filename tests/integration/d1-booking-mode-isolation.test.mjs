@@ -57,7 +57,7 @@ test("D1 route admits only safe bookings and preserves interval invariants", asy
     return bookings;
   };
   const clear = async () => {
-    await db.batch([db.prepare("DELETE FROM booking_night_claims"), db.prepare("DELETE FROM bookings")]);
+    await db.prepare("DELETE FROM bookings").run();
     globalThis.__NAWASENA_TEST_D1 = db;
     await inspect(0);
   };

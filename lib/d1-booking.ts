@@ -48,12 +48,19 @@ export function buildConfirmedBookingStatements(db: D1Database, input: Confirmed
   // booking identity instead.
   // One bound JSON array keeps SQL text and parameter count constant even
   // for the maximum stay (D1 limits bound parameters per statement).
+  // Migration 0008 already creates claims; the exact-match filter also supports
+  // the prior schema during an explicitly coordinated rollout. It never
+  // ignores another booking's conflicting room-night.
   const claims = d1Statement(
     db,
     `INSERT INTO booking_night_claims (room_id, stay_date, booking_id)
-     SELECT ?, value, (SELECT id FROM bookings WHERE user_id = ? AND room_id = ? AND check_in = ? AND check_out = ? AND status = 'confirmed' ORDER BY id DESC LIMIT 1)
-     FROM json_each(?)`,
-    [input.roomId, input.userId, input.roomId, input.checkIn, input.checkOut, JSON.stringify(dates)],
+     SELECT ?, dates.value, target.id
+     FROM (SELECT id FROM bookings WHERE user_id = ? AND room_id = ? AND check_in = ? AND check_out = ? AND status = 'confirmed' ORDER BY id DESC LIMIT 1) target
+     CROSS JOIN json_each(?) dates
+     WHERE NOT EXISTS (
+       SELECT 1 FROM booking_night_claims c WHERE c.booking_id = target.id AND c.stay_date = dates.value AND c.room_id = ?
+     )`,
+    [input.roomId, input.userId, input.roomId, input.checkIn, input.checkOut, JSON.stringify(dates), input.roomId],
   );
   return [booking, claims];
 }

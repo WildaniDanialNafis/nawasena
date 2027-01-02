@@ -8,7 +8,8 @@ import { createD1BookingHarness } from "./d1-booking-test-worker.mjs";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
 test("production admin research route reads D1 and preserves authorization and dashboard contract", async (t) => {
-  const harness = await createD1BookingHarness();
+  // Preserve the corruption-reporting regression on a deliberate pre-0008 fixture.
+  const harness = await createD1BookingHarness({ legacySchema: true });
   t.after(() => {
     delete globalThis.__NAWASENA_TEST_D1;
     delete globalThis.__NAWASENA_TEST_ADMIN;

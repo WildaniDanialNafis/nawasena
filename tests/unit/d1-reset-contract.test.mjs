@@ -17,7 +17,8 @@ test("D1 reset clears dependent demo records and rebuilds deterministic fixtures
   assert.match(source, /d1Batch\(db, statements\)/);
   assert.match(source, /DELETE FROM guest_feedback/);
   assert.match(source, /DELETE FROM payment_transactions/);
-  assert.match(source, /DELETE FROM booking_night_claims/);
+  assert.match(source, /DELETE FROM bookings/);
+  assert.doesNotMatch(source, /DELETE FROM booking_night_claims/);
   assert.match(source, /ON CONFLICT\(id\) DO UPDATE/);
   assert.match(source, /buildSeedData\(configuredBaseDate\(\)\)/);
 });

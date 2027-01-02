@@ -25,7 +25,7 @@ export async function rebuildD1SeedData(db: D1Database) {
   const statements = [
     d1Statement(db, "DELETE FROM guest_feedback"),
     d1Statement(db, "DELETE FROM payment_transactions"),
-    d1Statement(db, "DELETE FROM booking_night_claims"),
+    // Deleting bookings cascades their claims; never remove claims from a live confirmed row.
     d1Statement(db, "DELETE FROM bookings"),
     ...seed.rooms.map((room) => d1Statement(
       db,
@@ -48,7 +48,11 @@ export async function rebuildD1SeedData(db: D1Database) {
     // transaction restores bookings and claims or rolls back the entire reset.
     d1Statement(db, `INSERT INTO booking_night_claims (room_id, stay_date, booking_id)
       SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
-      FROM json_each(?)`, [JSON.stringify(claims)]),
+      FROM json_each(?) AS fixture
+      WHERE NOT EXISTS (
+        SELECT 1 FROM booking_night_claims c WHERE c.room_id = json_extract(fixture.value, '$[0]')
+          AND c.stay_date = json_extract(fixture.value, '$[1]') AND c.booking_id = json_extract(fixture.value, '$[2]')
+      )`, [JSON.stringify(claims)]),
   ];
   await d1Batch(db, statements);
   return {
