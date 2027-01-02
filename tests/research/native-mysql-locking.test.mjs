@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import mysql from "mysql2/promise";
 import { build } from "esbuild";
+import { GET as verifyLocal } from "../../research/v4/local-verify.mjs";
 
 // No default port, host from env, .env, real account, or shared DB fallback.
 const port = Number(process.env.NAWASENA_NATIVE_MYSQL_PORT);
@@ -220,6 +221,44 @@ test("native InnoDB booking admission and room-lock contention", { timeout: 1800
     assert.deepEqual(await rows(15), []);
   });
 
+  await t.test("S1 sequential control and S0 verifier distinguish overlap from integrity", async (st) => {
+    const initial = await book(api, "s1", input(16));
+    const baseline = await rows(16);
+    accepted(initial, baseline);
+    conflict(await book(api, "s1", input(16, 2)));
+    assert.deepEqual(await rows(16), baseline);
+    assert.equal(overlapPairs(baseline), 0);
+
+    const first = await book(api, "s0", input(17));
+    const second = await book(api, "s0", input(17, 2));
+    const state = await rows(17);
+    assert.equal(state.length, 2);
+    accepted(first, state);
+    accepted(second, state);
+    assert.equal(overlapPairs(state), 1);
+
+    const settings = { NAWASENA_RESEARCH_MODE: "true", NAWASENA_ALLOW_REMOTE_RESEARCH: "false",
+      DB_NAME: dbName, DB_HOST: "127.0.0.1" };
+    const previous = Object.fromEntries(Object.keys(settings).map((key) => [key, process.env[key]]));
+    st.after(() => {
+      for (const [key, value] of Object.entries(previous)) {
+        if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      }
+    });
+    Object.assign(process.env, settings);
+    const request = (accepted) => new Request(origin + "/api/verify?accepted=" + accepted);
+    const response = await verifyLocal(request(2), pool);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.conflict_pairs, 1);
+    assert.equal(result.problem_booking_count, 2);
+    assert.equal(result.double_booking_denominator, 2);
+    assert.equal(result.double_booking_rate_percent, 100);
+    assert.equal(result.invalid_booking_count, 0);
+    assert.equal(result.consistency_percent, 100);
+    assert.equal((await verifyLocal(request(-1), pool)).status, 400);
+  });
+
   await t.test("S0 and deterministic S1 controls retain overlap instead of false safety", async () => {
     const direct = await hotspot(11, 10, "s0");
     const state0 = await rows(11);
@@ -227,25 +266,30 @@ test("native InnoDB booking admission and room-lock contention", { timeout: 1800
     for (const result of direct) accepted(result, state0);
     assert.equal(new Set(direct.map((r) => r.body.booking_id)).size, 10);
     assert.equal(overlapPairs(state0), 45);
-    let arrived = 0, release;
-    const barrier = new Promise((resolve) => { release = resolve; });
-    const racyApi = createResearchApi({ pool, verify, raceDelay: 50, wait: async () => {
-      if (++arrived === 10) release();
-      const timeout = AbortSignal.timeout(10000);
-      await Promise.race([barrier, new Promise((_, reject) => {
-        timeout.addEventListener("abort", () => reject(new Error("Both S1 reads did not reach the barrier")), { once: true });
-      })]);
-    } });
-    const racy = await hotspot(12, 10, "s1", racyApi);
-    const state1 = await rows(12);
-    assert.equal(arrived, 10);
-    assert.equal(state1.length, 10);
-    for (const result of racy) accepted(result, state1);
-    assert.equal(new Set(racy.map((r) => r.body.booking_id)).size, 10);
-    assert.equal(overlapPairs(state1), 45);
+    for (const [room, count] of [[12, 10], [18, 20]]) {
+      let arrived = 0, release;
+      const barrier = new Promise((resolve) => { release = resolve; });
+      const racyApi = createResearchApi({ pool, verify, raceDelay: 50, wait: async () => {
+        if (++arrived === count) release();
+        const timeout = AbortSignal.timeout(10000);
+        await Promise.race([barrier, new Promise((_, reject) => {
+          timeout.addEventListener("abort", () => reject(new Error("Both S1 reads did not reach the barrier")), { once: true });
+        })]);
+      } });
+      const racy = await hotspot(room, count, "s1", racyApi);
+      const state1 = await rows(room);
+      assert.equal(arrived, count);
+      assert.equal(state1.length, count);
+      for (const result of racy) accepted(result, state1);
+      assert.equal(new Set(racy.map((r) => r.body.booking_id)).size, count);
+      assert.equal(overlapPairs(state1), count * (count - 1) / 2);
+    }
   });
   const [all] = await pool.query("SELECT id,user_id,room_id,check_in,check_out,status FROM bookings ORDER BY id");
-  assert.equal(all.length, 34, "No unexpected row outside the per-case fixtures");
-  assert.equal(overlapPairs(all.filter((row) => ![11, 12].includes(row.room_id))), 0);
-  assert.equal(overlapPairs(all), 90, "Only the intentional S0/S1 controls overlap");
+  assert.equal(all.length, 57, "No unexpected row outside the per-case fixtures");
+  assert.equal(overlapPairs(all.filter((row) => ![11, 12, 17, 18].includes(row.room_id))), 0);
+  assert.equal(overlapPairs(all.filter((row) => [11, 12].includes(row.room_id))), 90);
+  assert.equal(overlapPairs(all), 281, "Only the intentional S0/S1 controls overlap");
+  const [[integrity]] = await pool.query("SELECT COUNT(*) AS n FROM bookings b LEFT JOIN users u ON u.id=b.user_id LEFT JOIN rooms r ON r.id=b.room_id WHERE b.check_out<=b.check_in OR u.id IS NULL OR r.id IS NULL");
+  assert.equal(Number(integrity.n), 0, "Intentional S0/S1 overlap must not corrupt referential or date integrity");
 });

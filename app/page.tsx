@@ -30,7 +30,6 @@ const subscribeHydration = (onStoreChange: () => void) => {
 const getClientHydrationSnapshot = () => browserDateDefaultsSnapshot;
 const getServerHydrationSnapshot = (): BrowserDateDefaults | null => null;
 
-type BookingMode = "s0" | "s1" | "s2";
 type Room = {
   id: number;
   name: string;
@@ -90,12 +89,6 @@ const roomPresentation: Record<string, RoomPresentation> = {
     features: ["Meja kerja", "Wi-Fi", "Kopi dan teh"],
     photoClass: "photo-executive",
   },
-};
-
-const modeDescriptions: Record<BookingMode, string> = {
-  s0: "Mode kontrol: mencatat pemesanan tanpa memeriksa benturan tanggal.",
-  s1: "Pemeriksaan dilakukan sebelum penyimpanan tanpa penguncian transaksi. Kondisi balapan masih dapat terjadi.",
-  s2: "Penguncian transaksi: mengunci data kamar, memeriksa benturan tanggal, lalu menyimpan atau membatalkan transaksi.",
 };
 
 function formatCurrency(amount: number): string {
@@ -210,7 +203,6 @@ export default function Home() {
   const checkIn = checkInOverride ?? tomorrowDate;
   const checkOut = checkOutOverride ?? (tomorrowDate ? nextDate(tomorrowDate) : "");
   const [guestCount, setGuestCount] = useState(2);
-  const [mode, setMode] = useState<BookingMode>("s2");
   const [allRooms, setAllRooms] = useState<Room[]>([]);
   const [roomsLoading, setRoomsLoading] = useState(true);
   const [availableRooms, setAvailableRooms] = useState<Room[]>([]);
@@ -370,7 +362,7 @@ export default function Home() {
     setNotice(null);
 
     try {
-      const response = await fetch(`/api/booking?mode=${mode}`, {
+      const response = await fetch("/api/booking", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ room_id: roomId, check_in: checkIn, check_out: checkOut, user_id: 1 }),
@@ -378,17 +370,8 @@ export default function Home() {
       const result = await readApiResponse(response);
       if (response.status === 201 && result.success) {
         const bookingId = Number(result.booking_id);
-        if (mode === "s2" && Number.isSafeInteger(bookingId) && bookingId >= 51) rememberSandboxEligibleBooking(bookingId);
+        if (Number.isSafeInteger(bookingId) && bookingId >= 51) rememberSandboxEligibleBooking(bookingId);
         setSelectedRoom(null);
-        if (mode !== "s2") {
-          await searchRooms(undefined, false);
-          setNotice({
-            kind: "info",
-            title: `Reservasi eksperimen #${bookingId} tercatat`,
-            message: `Mode ${mode.toUpperCase()} tetap berjalan untuk kebutuhan penelitian. Checkout pembayaran hanya dibuka pada mode S2 agar data pembanding tidak dibayar secara tidak sengaja.`,
-          });
-          return;
-        }
         // Payment has its own Nawasena-branded page; never open the Snap modal over the booking form.
         window.location.assign(`/pembayaran?booking_id=${bookingId}`);
       } else if (response.status === 409) {
@@ -605,25 +588,13 @@ export default function Home() {
         <details className="research-disclosure">
           <summary>
             <span className="research-summary-icon"><Icon name="grid" size={19} /></span>
-            <span className="research-summary-copy"><strong>Panel eksperimen skripsi</strong><small>Pengaturan mode untuk membandingkan mekanisme reservasi</small></span>
-            <span className="research-mode-current">Mode aktif: {mode.toUpperCase()}</span>
+            <span className="research-summary-copy"><strong>Panel eksperimen skripsi</strong><small>Pemisahan reservasi D1 dan eksperimen MySQL</small></span>
+            <span className="research-mode-current">Reservasi: D1 atomik</span>
             <span className="research-chevron"><Icon name="arrow" size={17} /></span>
           </summary>
           <div className="research-content">
-            <div className="research-explainer"><p className="section-kicker">PENGATURAN PENELITIAN</p><h3>Perbandingan metode pemesanan</h3><p>Mode s0 dan s1 sengaja mempertahankan kelemahan untuk kebutuhan eksperimen. Jangan gunakan mode tersebut pada alur operasional nyata. Untuk penggunaan biasa, pertahankan s2. Dari URL publik/ngrok, mode s0/s1 dan endpoint verifikasi dibatasi secara default; gunakan localhost untuk penelitian. Jangan mengaktifkan opt-in remote pada lingkungan yang dapat diakses pihak lain.</p></div>
-            <fieldset className="mode-options">
-              <legend>Pilih mode pengujian</legend>
-              {(["s0", "s1", "s2"] as BookingMode[]).map((option) => (
-                <label className={`mode-option mode-option-${option} ${mode === option ? "mode-option-selected" : ""}`} key={option}>
-                  <input type="radio" name="booking-mode" value={option} checked={mode === option} onChange={() => { setMode(option); setNotice(null); }} />
-                  <span className="mode-radio-ui" />
-                  <span className="mode-option-copy"><strong>{option.toUpperCase()}</strong><small>{option === "s0" ? "Pembanding tanpa pemeriksaan tanggal" : option === "s1" ? "Pemeriksaan sebelum menyimpan" : "Penguncian transaksi dan validasi tanggal"}</small></span>
-                  {mode === option && <span className="mode-current-check"><Icon name="check" size={15} />Aktif</span>}
-                </label>
-              ))}
-            </fieldset>
-            <p className={`mode-description mode-description-${mode}`}><Icon name="check" size={17} />{modeDescriptions[mode]}</p>
-            <div className="research-links"><span>Rute reset API sebaiknya dinonaktifkan di luar pengujian.</span><div className="research-links-actions"><Link href="/panel-penelitian">Buka panel penelitian <Icon name="arrow" size={15} /></Link><a href="/api/verify" target="_blank" rel="noreferrer">Lihat verifikasi JSON <Icon name="arrow" size={15} /></a></div></div>
+            <div className="research-explainer"><p className="section-kicker">METODE PENELITIAN</p><h3>Perbandingan metode pemesanan</h3><p>Reservasi aplikasi menggunakan interval [check-in, check-out) dan klaim kamar per malam yang unik dalam batch D1 atomik. Penguncian transaksi InnoDB dan kontrol S0/S1 hanya dijalankan pada Research V4 MySQL lokal yang terisolasi; kontrol tersebut tidak dapat digunakan untuk membuat reservasi aplikasi.</p></div>
+            <div className="research-links"><span>Hasil eksperimen MySQL tidak dihasilkan dari database reservasi D1.</span><div className="research-links-actions"><Link href="/panel-penelitian">Buka panel penelitian <Icon name="arrow" size={15} /></Link></div></div>
           </div>
         </details>
       </section>

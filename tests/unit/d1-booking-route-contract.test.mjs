@@ -7,18 +7,21 @@ import { fileURLToPath } from "node:url";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const read = (path) => readFile(resolve(root, path), "utf8");
 
-test("booking endpoint uses request-scoped D1 and preserves the three experiment modes", async () => {
+test("booking endpoint uses request-scoped D1 and excludes experiment controls in every environment", async () => {
   const source = await read("app/api/booking/route.ts");
   assert.match(source, /getRequestD1/);
   assert.match(source, /createConfirmedBooking/);
   assert.ok(source.includes("SELECT id, status FROM users WHERE id = ? LIMIT 1"));
   assert.match(source, /USER_INACTIVE/);
-  assert.match(source, /mode === "s0"/);
-  assert.match(source, /mode === "s1"/);
-  assert.match(source, /process\.env\.NODE_ENV === "production" && mode !== "s2"/);
+  assert.match(source, /if \(mode !== "s2"\)/);
   assert.match(source, /EXPERIMENT_MODE_DISABLED/);
   assert.match(source, /searchParams\.get\("mode"\) \?\? "s2"/);
-  assert.match(source, /S1 deliberately retains a check-then-insert race/);
+  assert.ok(source.indexOf('if (mode !== "s2")') < source.indexOf("await getRequestD1()"));
+  assert.doesNotMatch(source, /NODE_ENV|\bd1Run\b|INSERT INTO bookings|S1_RACE_DELAY_MS/);
+  const research = await read("research/v4/local-api.mjs");
+  assert.match(research, /mode !== "s0"/);
+  assert.match(research, /mode === "s1"/);
+  assert.match(research, /FOR UPDATE/);
   assert.match(source, /isNightClaimConflict/);
   assert.doesNotMatch(source, /mysql2|\bgetPool\b|PoolConnection|RowDataPacket|FOR UPDATE/);
 });
@@ -55,4 +58,16 @@ test("D1 integration harness executes the production booking helper against isol
   assert.match(integration, /rejected\.length, 19/);
   assert.match(integration, /afterRollbackBookings/);
   assert.match(integration, /checkIn: "2027-01-12"/);
+});
+
+test("legacy runner cannot mix D1 HTTP and MySQL evidence; UI cannot select S0/S1", async () => {
+  const runner = await read("tests/scripts/load-test.mjs");
+  const guard = runner.indexOf("requireResearchV4Runner();");
+  assert.ok(guard > 0);
+  assert.ok(guard < runner.indexOf("await mkdir("));
+  assert.ok(guard < runner.indexOf("const databasePool = createStandalonePool()"));
+  assert.match(runner, /throw new Error\("Legacy load runner is retired/);
+  const page = await read("app/page.tsx");
+  assert.match(page, /fetch\("\/api\/booking",/);
+  assert.doesNotMatch(page, /setMode|name="booking-mode"|\?mode=/);
 });

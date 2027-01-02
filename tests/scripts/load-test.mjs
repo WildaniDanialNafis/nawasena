@@ -207,6 +207,12 @@ if (process.env.SEED_BASE_DATE) {
 if ([CSV_PATH, PARTIAL_CSV_PATH, LOCK_PATH].includes(METADATA_PATH)) {
   throw new Error("METADATA_PATH tidak boleh sama dengan CSV_PATH, file .partial, atau lock file.");
 }
+// Legacy runner paired the hosted D1 HTTP surface with MySQL verification.
+// Never generate mixed-database evidence; Research V4 owns new experiments.
+function requireResearchV4Runner() {
+  throw new Error("Legacy load runner is retired. Use npm run research:pilot or npm run research:thesis with the isolated MySQL Research V4 process.");
+}
+requireResearchV4Runner();
 await mkdir(dirname(CSV_PATH), { recursive: true });
 await mkdir(dirname(METADATA_PATH), { recursive: true });
 const databasePool = createStandalonePool();
