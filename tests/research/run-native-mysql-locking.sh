@@ -15,7 +15,7 @@ cleanup() {
   local status=$?
   trap - EXIT
   if [[ "$cid" =~ ^[0-9a-f]{64}$ ]]; then docker_local rm -f "$cid" >/dev/null || status=1; fi
-  unset MYSQL_ROOT_PASSWORD MYSQL_PASSWORD NAWASENA_NATIVE_MYSQL_PASSWORD
+  unset MYSQL_ROOT_PASSWORD MYSQL_PASSWORD NAWASENA_NATIVE_MYSQL_PASSWORD NAWASENA_NATIVE_MYSQL_PUBLIC_KEY
   exit "$status"
 }
 trap cleanup EXIT
@@ -49,4 +49,9 @@ binding="$(docker_local port "$cid" 3306/tcp)"
 export NAWASENA_NATIVE_MYSQL_PORT="$(cut -d: -f2 <<< "$binding")"
 export NAWASENA_NATIVE_MYSQL_UUID="$server_uuid"
 export NAWASENA_NATIVE_MYSQL_PASSWORD="$MYSQL_PASSWORD"
+# Pin the disposable server's RSA public key via the trusted local Docker socket.
+# Never read the private key or enable unauthenticated TCP key retrieval.
+public_key="$(docker_local exec "$cid" cat /var/lib/mysql/public_key.pem)"
+[[ "$public_key" == "-----BEGIN PUBLIC KEY-----"* && "$public_key" == *"-----END PUBLIC KEY-----" ]]
+export NAWASENA_NATIVE_MYSQL_PUBLIC_KEY="$public_key"
 node --test tests/research/native-mysql-locking.test.mjs

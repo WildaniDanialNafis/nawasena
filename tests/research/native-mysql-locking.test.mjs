@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createPublicKey } from "node:crypto";
 import test from "node:test";
 import { resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -9,9 +10,15 @@ import { build } from "esbuild";
 const port = Number(process.env.NAWASENA_NATIVE_MYSQL_PORT);
 const password = process.env.NAWASENA_NATIVE_MYSQL_PASSWORD;
 const uuid = process.env.NAWASENA_NATIVE_MYSQL_UUID;
+const publicKeyPem = process.env.NAWASENA_NATIVE_MYSQL_PUBLIC_KEY;
 assert.ok(Number.isInteger(port) && port > 0 && port <= 65535, "Run only through the disposable container launcher");
 assert.match(password ?? "", /^[0-9a-f]{64}$/);
 assert.match(uuid ?? "", /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i);
+// The key is obtained out of band from the exact disposable container, never over TCP.
+assert.match(publicKeyPem ?? "", /^-----BEGIN PUBLIC KEY-----\n[\s\S]+\n-----END PUBLIC KEY-----\s*$/);
+const publicKey = createPublicKey(publicKeyPem);
+assert.equal(publicKey.asymmetricKeyType, "rsa");
+const serverPublicKey = publicKey.export({ type: "spki", format: "pem" });
 const dbName = "hotel_booking_research_v4";
 const bundle = await build({
   entryPoints: [resolve(import.meta.dirname, "../../research/v4/local-api.mjs")], bundle: true,
@@ -39,7 +46,8 @@ function overlapPairs(rows) {
 
 test("native InnoDB booking admission and room-lock contention", { timeout: 180000 }, async (t) => {
   const pool = mysql.createPool({ host: "127.0.0.1", port, user: "native_test", password,
-    database: dbName, connectionLimit: 20, waitForConnections: true, dateStrings: true, timezone: "Z" });
+    database: dbName, serverPublicKey, allowPublicKeyRetrieval: false,
+    connectionLimit: 20, waitForConnections: true, dateStrings: true, timezone: "Z" });
   t.after(() => pool.end());
   // Verify identity before writing any fixture rows. Wrong server/schema,
   // nonempty data or a different engine fails, never skips.
