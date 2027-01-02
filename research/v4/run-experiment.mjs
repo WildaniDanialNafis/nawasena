@@ -11,7 +11,8 @@ import { createStandalonePool } from "../../scripts/db-config.mjs";
 import { readResearchIdentity } from "./local-db-identity.mjs";
 import { buildTrialSchedule, buildWorkloadRequests } from "./lib/experiment-design.mjs";
 import { compareBookingRows, consistencyPercent, percentile, rounded } from "./lib/metrics.mjs";
-import { stringifyCsv } from "./lib/csv.mjs";
+import { stringifyCsvRows } from "./lib/csv.mjs";
+import { STATE_EVIDENCE_FILE, STATE_EVIDENCE_VERSION, assertTrialState, encodeStateRecord, sha256StateArchive } from "./lib/state-evidence.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const REQUIRED_DB = "hotel_booking_research_v4";
@@ -71,7 +72,7 @@ async function shaSourceFiles(datasetPath) {
     "lib/booking-validation.ts", "lib/db.ts", "scripts/db-config.mjs", "scripts/smoke-test.mjs", "next.config.ts", "proxy.ts",
     "research/v4/schema-additions.sql", "research/v4/prepare-database.sh", "research/v4/run-experiment-suite.sh", "research/v4/generate-dataset.mjs", "research/v4/validate-dataset.mjs", "research/v4/seed-research-db.mjs",
     "research/v4/local-server.mjs", "research/v4/local-verify.mjs", "research/v4/local-api.mjs", "research/v4/local-db-identity.mjs",
-    "research/v4/run-experiment.mjs", "research/v4/validate-run.mjs", "research/v4/analyze-results.mjs", "research/v4/lib/csv.mjs", "research/v4/lib/experiment-design.mjs", "research/v4/lib/request-evidence.mjs", "research/v4/lib/metrics.mjs", "research/v4/lib/statistics.mjs",
+    "research/v4/run-experiment.mjs", "research/v4/validate-run.mjs", "research/v4/analyze-results.mjs", "research/v4/lib/csv.mjs", "research/v4/lib/experiment-design.mjs", "research/v4/lib/request-evidence.mjs", "research/v4/lib/state-evidence.mjs", "research/v4/lib/metrics.mjs", "research/v4/lib/statistics.mjs",
     "research/v4/THESIS-PROTOCOL.md", "research/v4/DATA-DICTIONARY.md", "research/v4/REFERENCES.md", "research/v4/REFERENCES.bib",
     "package.json", "package-lock.json",
   ];
@@ -147,6 +148,16 @@ async function resetToSnapshot(pool, expectedRows) {
   } finally { connection.release(); }
 }
 
+async function captureBookingState(pool) {
+  const [rows] = await pool.query(`SELECT b.id, b.user_id, b.room_id,
+    DATE_FORMAT(b.check_in, '%Y-%m-%d') AS check_in, DATE_FORMAT(b.check_out, '%Y-%m-%d') AS check_out,
+    b.status, DATE_FORMAT(b.created_at, '%Y-%m-%d %H:%i:%s') AS created_at,
+    (u.id IS NOT NULL) AS user_exists, (r.id IS NOT NULL) AS room_exists
+    FROM bookings b LEFT JOIN users u ON u.id=b.user_id LEFT JOIN rooms r ON r.id=b.room_id ORDER BY b.id`);
+  return rows.map((row) => ({ ...row, id: Number(row.id), user_id: Number(row.user_id), room_id: Number(row.room_id),
+    user_exists: Number(row.user_exists), room_exists: Number(row.room_exists) }));
+}
+
 async function inspectAfterTrial(pool, responses) {
   const accepted = responses.filter((response) => response.http_status === 201 && Number.isSafeInteger(response.booking_id) && response.booking_id > 0);
   const ids = accepted.map((response) => response.booking_id);
@@ -209,6 +220,8 @@ async function main() {
   const requestPartial = resolve(RUN_DIR, "request-level.csv.partial");
   const finalTrialPath = resolve(RUN_DIR, "trial-level.csv");
   const finalRequestPath = resolve(RUN_DIR, "request-level.csv");
+  const statePartial = resolve(RUN_DIR, STATE_EVIDENCE_FILE + ".partial");
+  const finalStatePath = resolve(RUN_DIR, STATE_EVIDENCE_FILE);
   let runStatus = "failed";
 
   const factors = { strategies: STRATEGIES, concurrency_levels: USER_COUNTS, workloads: PATTERNS, repetitions: REPEATS, seed: BASE_SEED, randomized_complete_blocks: true };
@@ -255,6 +268,7 @@ async function main() {
     runInserted = true;
     await writeFile(trialPartial, `${TRIAL_COLUMNS.join(",")}\n`, "utf8");
     await writeFile(requestPartial, `${REQUEST_COLUMNS.join(",")}\n`, "utf8");
+    await writeFile(statePartial, Buffer.alloc(0), { flag: "wx" });
 
     const schedule = buildTrialSchedule({ modes: STRATEGIES, userCounts: USER_COUNTS, patterns: PATTERNS, repeats: REPEATS, seed: BASE_SEED });
     console.log(`Research V4 run: ${RUN_ID}`);
@@ -268,6 +282,7 @@ async function main() {
       const randomSeed = numericSeed(trial.blockSeed);
       const bodies = buildWorkloadRequests({ pattern: trial.pattern, count: trial.concurrency, seed: trial.blockSeed, baseDate: dataset.experiment_reserved_slot.check_in, roomCount: dataset.rooms.length, guestCount: dataset.guests.length });
       await resetToSnapshot(pool, dataset.baseline_bookings.length);
+      const beforeState = await captureBookingState(pool);
       const startDate = new Date();
       const began = performance.now();
       const responses = await Promise.all(bodies.map(async (body) => {
@@ -286,6 +301,7 @@ async function main() {
         };
       }));
       const elapsedSeconds = Math.max((performance.now() - began) / 1000, 0.001);
+      const afterState = await captureBookingState(pool);
       const inspection = await inspectAfterTrial(pool, responses);
       const latencies = responses.map((response) => response.latency_ms);
       const acceptedCount = responses.filter((response) => response.http_status === 201).length;
@@ -334,8 +350,13 @@ async function main() {
         }
       }
       const csvRequests = requestRowsForTrial.map((row) => ({ ...row, order_index: trial.order_index }));
-      await appendFile(requestPartial, stringifyCsv(csvRequests, REQUEST_COLUMNS), "utf8");
-      await appendFile(trialPartial, stringifyCsv([summary], TRIAL_COLUMNS), "utf8");
+      await appendFile(requestPartial, stringifyCsvRows(csvRequests, REQUEST_COLUMNS), "utf8");
+      await appendFile(trialPartial, stringifyCsvRows([summary], TRIAL_COLUMNS), "utf8");
+      const stateRecord = { version: STATE_EVIDENCE_VERSION, run_id: RUN_ID, trial_id: trialId,
+        order_index: trial.order_index, elapsed_seconds: elapsedSeconds, before: beforeState, after: afterState };
+      // Retain raw evidence even if the existing or additional integrity checks fail.
+      await appendFile(statePartial, encodeStateRecord(stateRecord));
+      assertTrialState({ dataset, trial: summary, requests: requestRowsForTrial, record: stateRecord });
       resultRows.push(summary);
       console.log(`${String(trial.order_index).padStart(4)} | ${trial.mode.padEnd(2)} | ${String(trial.concurrency).padStart(3)} | ${trial.pattern.padEnd(11)} | r${String(trial.repetition).padStart(2)} | accepted ${String(acceptedCount).padStart(3)} | overlap ${String(inspection.overlapPairCount).padStart(5)} | violation ${summary.double_booking_rate_percent}% | consistency ${inspection.consistencyPercent}% | p95 ${summary.p95_latency_ms} ms`);
       if (unexpectedCount > 0) throw new Error(`Trial ${trialId} contained ${unexpectedCount} unexpected status codes. Raw rows were retained; run marked failed.`);
@@ -345,6 +366,7 @@ async function main() {
 
     await rename(trialPartial, finalTrialPath);
     await rename(requestPartial, finalRequestPath);
+    await rename(statePartial, finalStatePath);
     const environmentPath = resolve(RUN_DIR, "environment.json");
     await writeFile(environmentPath, `${JSON.stringify(environment, null, 2)}\n`, "utf8");
     // Snapshot exact dependency resolution and the protocol documents beside raw results.
@@ -358,6 +380,7 @@ async function main() {
     const artifactHashes = {
       "trial-level.csv": await digestFile(finalTrialPath),
       "request-level.csv": await digestFile(finalRequestPath),
+      [STATE_EVIDENCE_FILE]: await sha256StateArchive(finalStatePath),
       "environment.json": await digestFile(environmentPath),
       "source-manifest.json": await digestFile(resolve(RUN_DIR, "source-manifest.json")),
       "package-lock.json": await digestFile(resolve(RUN_DIR, "package-lock.json")),
@@ -371,8 +394,8 @@ async function main() {
     const completedManifest = {
       status: "completed", run_id: RUN_ID, protocol_version: "4.0.0", profile: PROFILE, dataset_id: dataset.dataset_id,
       started_at_utc: startedAt.toISOString(), finished_at_utc: new Date().toISOString(), trial_count: resultRows.length,
-      factors, environment, source_sha256: sourceHashes, artifact_sha256: artifactHashes,
-      output_files: { trial_level_csv: "trial-level.csv", request_level_csv: "request-level.csv", dependency_lock: "package-lock.json", source_manifest: "source-manifest.json", protocol: "protocol/", dataset_json: "dataset/dataset.json" },
+      factors, environment, source_sha256: sourceHashes, artifact_sha256: artifactHashes, state_evidence_version: STATE_EVIDENCE_VERSION,
+      output_files: { trial_level_csv: "trial-level.csv", request_level_csv: "request-level.csv", booking_state: STATE_EVIDENCE_FILE, dependency_lock: "package-lock.json", source_manifest: "source-manifest.json", protocol: "protocol/", dataset_json: "dataset/dataset.json" },
       claim_boundary: "These are empirical measurements from this recorded local environment using a synthetic workload. They are not real customer observations, not a certified TPC-C result, and not proof of production capacity.",
     };
     await writeFile(resolve(RUN_DIR, "run-manifest.json"), `${JSON.stringify(completedManifest, null, 2)}\n`, "utf8");

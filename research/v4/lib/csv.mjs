@@ -7,6 +7,11 @@ export function stringifyCsv(rows, columns) {
   return `${columns.join(",")}\n${rows.map((row) => columns.map((column) => escapeCsv(row[column])).join(",")).join("\n")}\n`;
 }
 
+// Append data to an existing one-header CSV without repeating the header.
+export function stringifyCsvRows(rows, columns) {
+  return rows.length ? stringifyCsv(rows, columns).slice(columns.join(",").length + 1) : "";
+}
+
 export function parseCsv(text) {
   const records = [];
   let record = [];

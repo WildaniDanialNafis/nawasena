@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
+import { STATE_EVIDENCE_FILE, sha256StateArchive } from "./lib/state-evidence.mjs";
 import { createHash } from "node:crypto";
 import { stringifyCsv, parseCsv } from "./lib/csv.mjs";
 import { summarizeTrials, confidenceInterval95 } from "./lib/statistics.mjs";
 
 const runDir = resolve(process.argv[2] || "research/v4/runs/latest");
+// Direct analysis is subject to the same fail-closed evidence checks as the suite.
+execFileSync(process.execPath, [resolve(dirname(fileURLToPath(import.meta.url)), "validate-run.mjs"), runDir], { stdio: "inherit" });
 const manifest = JSON.parse(await readFile(resolve(runDir, "run-manifest.json"), "utf8"));
 const environment = JSON.parse(await readFile(resolve(runDir, "environment.json"), "utf8"));
 if (manifest.status !== "completed") throw new Error("Refusing to analyze a run unless run-manifest.json has status=completed.");
@@ -122,6 +127,7 @@ const reportTemplate = [
   "- `dataset/`: generated dataset, normalized CSVs, and dataset manifest with checksums.",
   "- `request-level.csv`: one row per request.",
   "- `trial-level.csv`: one row per trial.",
+  "- `booking-state.jsonl.gz`: before/after persisted booking snapshots and measured burst durations.",
   "- `summary.csv`: aggregate metrics and 95% confidence intervals.",
   "- `paired-contrasts.csv`: matched block differences.",
   "- `analysis-manifest.json`: checksums of the analysis inputs and outputs.",
@@ -156,6 +162,7 @@ const analysisManifest = {
     "run-manifest.json": await sha256File(resolve(runDir, "run-manifest.json")),
     "trial-level.csv": await sha256File(resolve(runDir, "trial-level.csv")),
     "request-level.csv": await sha256File(resolve(runDir, "request-level.csv")),
+    [STATE_EVIDENCE_FILE]: await sha256StateArchive(resolve(runDir, STATE_EVIDENCE_FILE)),
   },
   output_sha256: {
     "summary.csv": await sha256File(resolve(runDir, "summary.csv")),

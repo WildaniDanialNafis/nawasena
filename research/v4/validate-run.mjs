@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import { parseCsv } from "./lib/csv.mjs";
+import { STATE_EVIDENCE_FILE, STATE_EVIDENCE_VERSION, assertStateArchive, sha256StateArchive } from "./lib/state-evidence.mjs";
 import { assertRequestEvidence } from "./lib/request-evidence.mjs";
 import { assertCapturedResearchIdentity } from "./local-db-identity.mjs";
 
@@ -15,6 +16,7 @@ const profile = await readJson(resolve(runDir, "run-manifest.json"));
 if (profile.status !== "completed") fail(`manifest status must be completed, got ${profile.status || "missing"}.`);
 if (!new Set(["thesis", "pilot"]).has(profile.profile)) fail("unknown research profile.");
 if (profile.protocol_version !== "4.0.0") fail("protocol version mismatch.");
+if (profile.state_evidence_version !== STATE_EVIDENCE_VERSION) fail("missing or unsupported persisted-state evidence version; historical archives require their original validator.");
 const expectedTrials = profile.profile === "thesis" ? 1350 : 24;
 if (Number(profile.trial_count) !== expectedTrials) fail(`expected ${expectedTrials} completed trials for ${profile.profile}, got ${profile.trial_count}.`);
 if (!Number.isInteger(Number(profile.environment?.dataset?.seed))) {
@@ -36,6 +38,8 @@ for (const [name, path] of artifactPaths) {
   const actual = await sha256File(path);
   if (actual !== expected) fail(`${name} SHA-256 mismatch.`);
 }
+const statePath = resolve(runDir, STATE_EVIDENCE_FILE);
+if (!profile.artifact_sha256?.[STATE_EVIDENCE_FILE] || await sha256StateArchive(statePath) !== profile.artifact_sha256[STATE_EVIDENCE_FILE]) fail("booking-state artifact SHA-256 mismatch.");
 const dataset = await readJson(datasetPath);
 if (dataset.synthetic !== true) fail("current protocol requires a dataset explicitly labelled synthetic.");
 if (dataset.dataset_id !== profile.dataset_id) fail("dataset_id differs between dataset and run manifest.");
@@ -88,6 +92,8 @@ for (const row of trials) {
 }
 try { assertRequestEvidence({ profile, dataset, trials, requests }); }
 catch (cause) { fail(cause.message); }
+try { await assertStateArchive({ path: statePath, dataset, trials, requests }); }
+catch (cause) { fail(cause.message); }
 // S1 is the intentionally racy check-then-act baseline. A high-contention hotspot
 // should reproduce at least one overlap, otherwise the treatment failed to exercise its intended condition.
 const s1HighContentionHotspot = trials.filter((row) => row.strategy === "s1" && row.workload_pattern === "hotspot" && Number(row.concurrency_level) >= 10);
@@ -103,6 +109,10 @@ for (const [sourcePath, hash] of Object.entries(profile.source_sha256 || {})) {
   if (sourceManifest.source_sha256?.[sourcePath] !== hash) fail(`source-manifest mismatch for ${sourcePath}.`);
 }
 const environmentFile = await readJson(environmentPath);
+for (const relative of ["research/v4/lib/request-evidence.mjs", "research/v4/lib/state-evidence.mjs"]) {
+  const hash = profile.source_sha256?.[relative];
+  if (!/^[a-f0-9]{64}$/.test(hash || "") || sourceManifest.source_sha256?.[relative] !== hash || environmentFile.source_sha256?.[relative] !== hash) fail(`missing or inconsistent evidence-validator source hash: ${relative}.`);
+}
 try { assertCapturedResearchIdentity(profile, sourceManifest, environmentFile); }
 catch (cause) { fail(cause.message); }
 if (environmentFile.database?.database_name !== "hotel_booking_research_v4") fail("environment did not capture the isolated research database.");
@@ -127,7 +137,7 @@ if (requireAnalysis && !analysisManifest) fail("analysis manifest is required af
 if (analysisManifest) {
   if (analysisManifest.run_id !== profile.run_id || analysisManifest.analysis_version !== "4.0.0") fail("analysis manifest does not match this V4 run.");
   for (const [kind, names] of [
-    ["input_sha256", ["run-manifest.json", "trial-level.csv", "request-level.csv"]],
+    ["input_sha256", ["run-manifest.json", "trial-level.csv", "request-level.csv", STATE_EVIDENCE_FILE]],
     ["output_sha256", ["summary.csv", "paired-contrasts.csv", "analysis-report.md"]],
   ]) {
     for (const name of names) {
@@ -136,7 +146,7 @@ if (analysisManifest) {
     }
   }
   for (const [name, expected] of Object.entries(analysisManifest.input_sha256 || {})) {
-    if (await sha256File(resolve(runDir, name)) !== expected) fail(`analysis input hash mismatch: ${name}.`);
+    if (await (name === STATE_EVIDENCE_FILE ? sha256StateArchive(resolve(runDir, name)) : sha256File(resolve(runDir, name))) !== expected) fail(`analysis input hash mismatch: ${name}.`);
   }
   for (const [name, expected] of Object.entries(analysisManifest.output_sha256 || {})) {
     if (await sha256File(resolve(runDir, name)) !== expected) fail(`analysis output hash mismatch: ${name}.`);

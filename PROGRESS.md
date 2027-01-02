@@ -975,3 +975,7 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 ### T05A — request-level evidence reconciliation
 
 Parent: 231bfbc4d435e1bbcf42bc02b5d2d062b74abf0f39c277c195f8cb218269a7ed. The V4 validator previously reconciled row counts and accepted flags, but did not replay each request, link all factor metadata, or recompute latency summaries. Add deterministic request evidence validation without changing S0/S1/S2 acceptance rules. New synthetic unit fixtures test tampering only; they are not experiment observations. Independent persisted-state evidence and elapsed burst duration remain separate follow-up work. TG-04 calibration decision remains open. No remote database or deployment.
+
+### T05B — persisted-state evidence and burst duration
+
+Parent: cc68d340aa88101c116e008b5126eae42a40bcd9c0e46ac0d85efedf361d9171. Record a compressed per-trial before/after booking snapshot from the isolated native MySQL experiment and exact measured burst duration. Reconcile baseline, accepted bookings, unexpected persisted rows, interval overlap pairs, conflicted IDs, consistency and throughput independently; retain existing S0/S1/S2 and raw-request checks. Bind the archive into run/analysis manifests. Correct repeated CSV headers in per-trial appends; the parser stays strict. New evidence format 1 requires a fresh run; historical artifacts remain immutable. No pilot or thesis measurements claimed, no remote D1 changes or deployment.
