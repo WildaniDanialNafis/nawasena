@@ -927,3 +927,8 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - Standard: [T02-THESIS-RESEARCH-STANDARD.md](docs/progress/T02-THESIS-RESEARCH-STANDARD.md) sets 2023--2026/2027 journal selection, literature evidence, method model, data calibration rules, oracle, experiment controls, additional gates and narrow implementation backlog. T02B/T02C remain pending supervisor review; no experimental result is asserted.
 - Validation: documentation only; candidate CI Not Run at preparation, no new tests or experiment executed. Existing seven Code-Level GO criteria and regression tests unchanged; no results from prior SHA counted for candidate.
 - Next: literature full-text synthesis, research gap and method approval, then exact diff of versioned protocol, references and source changes by batch. No remote DB, production, secrets, merge main, deploy, Linear or Slack.
+
+### T02B — Literature-to-method alignment proposal
+- Date: 2027-01-02 (Asia/Jakarta). Branch: `devtrack/go-by-code`. Parent: `3fbe0b2b57ef37aac137dee3f49331fcf555c875739ca9a3806321e31e61af3b`.
+- [T02B-LITERATURE-METHOD-ALIGNMENT.md](docs/progress/T02B-LITERATURE-METHOD-ALIGNMENT.md) supplements T02A with recent journal evidence, scope limits, RQ/hypotheses, experimental-unit design and independent oracle; no claim of empirical results or universal novelty.
+- T02C: review model and method with supervisor; then version protocol, bibliography and fingerprints consistently. Existing Code-Level GO and V4 execution/tests remain unchanged. Thesis gates not raised to PASS by documentation. No remote DB, production, secrets, merge main, deploy, Linear or Slack.
