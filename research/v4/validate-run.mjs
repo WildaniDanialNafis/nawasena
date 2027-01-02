@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve, dirname } from "node:path";
 import { parseCsv } from "./lib/csv.mjs";
+import { assertRequestEvidence } from "./lib/request-evidence.mjs";
 import { assertCapturedResearchIdentity } from "./local-db-identity.mjs";
 
 const runDir = resolve(process.argv[2] || "research/v4/runs/latest");
@@ -85,6 +86,8 @@ for (const row of trials) {
   const accepted = raw.filter((item) => item.accepted === "1").length;
   if (accepted !== Number(row.accepted_count)) fail(`${row.trial_id}: accepted responses don't reconcile with request-level CSV.`);
 }
+try { assertRequestEvidence({ profile, dataset, trials, requests }); }
+catch (cause) { fail(cause.message); }
 // S1 is the intentionally racy check-then-act baseline. A high-contention hotspot
 // should reproduce at least one overlap, otherwise the treatment failed to exercise its intended condition.
 const s1HighContentionHotspot = trials.filter((row) => row.strategy === "s1" && row.workload_pattern === "hotspot" && Number(row.concurrency_level) >= 10);

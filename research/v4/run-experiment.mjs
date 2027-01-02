@@ -71,7 +71,7 @@ async function shaSourceFiles(datasetPath) {
     "lib/booking-validation.ts", "lib/db.ts", "scripts/db-config.mjs", "scripts/smoke-test.mjs", "next.config.ts", "proxy.ts",
     "research/v4/schema-additions.sql", "research/v4/prepare-database.sh", "research/v4/run-experiment-suite.sh", "research/v4/generate-dataset.mjs", "research/v4/validate-dataset.mjs", "research/v4/seed-research-db.mjs",
     "research/v4/local-server.mjs", "research/v4/local-verify.mjs", "research/v4/local-api.mjs", "research/v4/local-db-identity.mjs",
-    "research/v4/run-experiment.mjs", "research/v4/validate-run.mjs", "research/v4/analyze-results.mjs", "research/v4/lib/csv.mjs", "research/v4/lib/experiment-design.mjs", "research/v4/lib/metrics.mjs", "research/v4/lib/statistics.mjs",
+    "research/v4/run-experiment.mjs", "research/v4/validate-run.mjs", "research/v4/analyze-results.mjs", "research/v4/lib/csv.mjs", "research/v4/lib/experiment-design.mjs", "research/v4/lib/request-evidence.mjs", "research/v4/lib/metrics.mjs", "research/v4/lib/statistics.mjs",
     "research/v4/THESIS-PROTOCOL.md", "research/v4/DATA-DICTIONARY.md", "research/v4/REFERENCES.md", "research/v4/REFERENCES.bib",
     "package.json", "package-lock.json",
   ];
