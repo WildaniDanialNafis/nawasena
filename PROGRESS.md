@@ -920,3 +920,10 @@ Previous run: https://github.com/WildaniDanialNafis/nawasena/actions/runs/527760
 - After: [AUDIT_STATUS.md](AUDIT_STATUS.md) is the current bounded audit summary with the seven unchanged acceptance gates, F-001–F-006 verified, and F-007 pending exact documentation candidate approval/CI. README, runtime contract, migration plans and legacy setup now distinguish D1 hosted runtime from isolated MySQL research and historical plans.
 - Roadmap: 7/7 technical gates passed on the audited source SHA; overall Code-Level GO remains NO-GO pending F-007 and verification of all gates on its final SHA. Release remains NO-GO; live/staging/production, full research trials and provider evidence are outside the code-only audit.
 - Next: exact diff approval, candidate CI/artifact verification and final gate review. Do not create an additional commit merely to record CI. No deployment, production/staging operation, remote database, credentials, Linear, Slack, merge or main change.
+
+### T02A — Thesis research standard proposal
+- Date: 2027-01-02 (Asia/Jakarta). Branch: `devtrack/go-by-code`. Parent/baseline: `267142f7d7f0ae97420df22b8bd8f0756b08e404aeba2fe7a7c0298a4d58e827`.
+- Before: T01 alignment audit identified 8 P1 and 3 P2 research findings; historic Code-Level GO is distinct from Thesis GO.
+- Standard: [T02-THESIS-RESEARCH-STANDARD.md](docs/progress/T02-THESIS-RESEARCH-STANDARD.md) sets 2023--2026/2027 journal selection, literature evidence, method model, data calibration rules, oracle, experiment controls, additional gates and narrow implementation backlog. T02B/T02C remain pending supervisor review; no experimental result is asserted.
+- Validation: documentation only; candidate CI Not Run at preparation, no new tests or experiment executed. Existing seven Code-Level GO criteria and regression tests unchanged; no results from prior SHA counted for candidate.
+- Next: literature full-text synthesis, research gap and method approval, then exact diff of versioned protocol, references and source changes by batch. No remote DB, production, secrets, merge main, deploy, Linear or Slack.
