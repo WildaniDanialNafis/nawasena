@@ -16,12 +16,12 @@ test("lint toolchain uses maintained ESLint 10-compatible React and TypeScript p
   const config = await read("eslint.config.mjs");
   const bootstrap = await read("scripts/bootstrap-local.sh");
 
-  assert.equal(dev.eslint, "10.12.0");
+  assert.equal(dev.eslint, "10.17.0");
   assert.equal(dev["@eslint/js"], "10.0.1");
   assert.equal(dev["@eslint-react/eslint-plugin"], "5.27.2");
   assert.equal(dev["eslint-plugin-react-a11y"], "2.5.3");
   assert.equal(dev["eslint-plugin-react-hooks"], "7.1.1");
-  assert.equal(dev["typescript-eslint"], "8.71.1");
+  assert.equal(dev["typescript-eslint"], "8.79.0");
   assert.equal(dev["eslint-plugin-react"], undefined);
   assert.equal(dev["eslint-plugin-jsx-a11y"], undefined);
   assert.match(config, /@eslint-react\/eslint-plugin/);
