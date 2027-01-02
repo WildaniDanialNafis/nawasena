@@ -118,6 +118,8 @@ test("strict research runner isolates DB, forbids public target, stores raw requ
   assert.match(runner, /health\.body\?\.database !== "mysql"/);
   assert.match(runner, /health\.body\?\.database_name !== REQUIRED_DB/);
   assert.match(runner, /health\.body\?\.database_identity !== databaseIdentity/);
+  assert.match(runner, /health\.body\?\.booking_transaction_isolation !== "READ-COMMITTED"/);
+  assert.match(runner, /environment\.application\.booking_transaction_isolation = health\.body\.booking_transaction_isolation/);
   assert.match(runner, /research\/v4\/local-api\.mjs/);
   assert.match(runner, /research\/v4\/local-db-identity\.mjs/);
   assert.match(runner, /public tunnels and remote hosts are forbidden/);

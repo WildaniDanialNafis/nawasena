@@ -237,13 +237,16 @@ async function main() {
     const health = await fetchJson("/api/health");
     if (health.status !== 200 || health.body?.success !== true || health.body?.status !== "ready" || health.body?.version !== "4.0.1"
         || health.body?.database !== "mysql" || health.body?.database_name !== REQUIRED_DB
-        || health.body?.database_identity !== databaseIdentity || health.body?.node_env !== "production") {
+        || health.body?.database_identity !== databaseIdentity || health.body?.node_env !== "production"
+        || health.body?.booking_transaction_isolation !== "READ-COMMITTED") {
       throw new Error(`Local application readiness/database identity failed (${health.status}; ${health.body?.version || "no version"}). Start application V4.0.1 locally with DB_NAME=${REQUIRED_DB}.`);
     }
     const sourceHashes = await shaSourceFiles(DATASET_PATH);
     const environment = await readEnvironment(pool, dataset, factors, sourceHashes);
     environment.database.identity_sha256 = databaseIdentity;
     environment.application.node_env = health.body.node_env;
+    // The runner pool and the booking API pool are distinct sessions.
+    environment.application.booking_transaction_isolation = health.body.booking_transaction_isolation;
 
     const [existingRun] = await pool.execute("SELECT run_id FROM research_v4_runs WHERE run_id=? LIMIT 1", [RUN_ID]);
     if (existingRun.length) throw new Error(`Run ID already exists in DB: ${RUN_ID}. Choose a new RESEARCH_RUN_DIR.`);
